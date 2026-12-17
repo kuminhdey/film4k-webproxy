@@ -24,7 +24,7 @@ export const AdminToast: React.FC<AdminToastProps> = React.memo(({ toast, onDism
     <div
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
-      className={`fixed top-20 right-4 z-50 max-w-[min(420px,calc(100vw-2rem))] rounded-xl border px-4 py-2.5 shadow-2xl backdrop-blur-md flex items-center gap-3 text-sm font-medium transition-opacity motion-reduce:transition-none ${containerClass}`}
+      className={`fixed top-32 sm:top-20 right-4 z-50 max-w-[min(420px,calc(100vw-2rem))] rounded-xl border px-4 py-2.5 shadow-2xl backdrop-blur-md flex items-center gap-3 text-sm font-medium transition-opacity motion-reduce:transition-none ${containerClass}`}
     >
       {isError ? (
         <AlertCircle className="w-5 h-5 text-red-300 shrink-0" aria-hidden="true" />

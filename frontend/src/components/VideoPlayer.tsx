@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import Hls from 'hls.js';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import type Hls from 'hls.js';
 import {
   Maximize2,
   Minimize2,
@@ -57,8 +57,16 @@ import {
   formatTime,
 } from '../utils';
 import { normalizeStreamUrl } from '../api';
-import { createFilm4kFragmentLoader } from '../utils/hlsLoader';
+import {
+  createFilm4kFragmentLoader,
+  createFilm4kPlaylistLoader,
+  prefetchManifest,
+  clearManifestCache,
+  type Film4kLoaderClass,
+} from '../utils/hlsLoader';
+import { loadHlsClass } from '../utils/prefetch';
 import { getQualityDisplayInfo, sortQualitiesDescending } from '../utils/quality';
+import { parseEpisodeNumber } from '../utils/episode';
 
 type EqPreset = 'flat' | 'bass-boost' | 'vocal-clarity' | 'virtual-surround';
 type ColorPreset = 'normal' | 'cinema' | 'vivid' | 'warm' | 'night';
@@ -378,44 +386,6 @@ const isVietnameseSubtitle = (name: string, lang?: string) => {
   );
 };
 
-function parseEpisodeNum(slug?: string, name?: string): number {
-  if (slug) {
-    const seasonEpMatch = slug.match(/^s\d+[-_\s]*(?:e|tap|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = slug.match(/(?:tap|ep|e)[-_]?(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = slug.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  if (name) {
-    const seasonEpMatch = name.match(/s\d+[-_\s]*(?:e|tap|tập|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = name.match(/(?:tập|tap|ep|episode)\s*(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = name.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  return 1;
-}
-
 function findQualityLevelByHeight(
   levels: { height?: number; bitrate?: number }[],
   targetHeight: number
@@ -459,9 +429,56 @@ function findLowestBitrateLevelIndex(
 
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
+const SHORTCUT_GROUPS = [
+  {
+    title: 'Phát / Tạm dừng',
+    items: [
+      { keys: ['Space'], desc: 'Phát hoặc tạm dừng video' },
+      { keys: ['K'], desc: 'Phát hoặc tạm dừng video' },
+    ],
+  },
+  {
+    title: 'Tua video',
+    items: [
+      { keys: ['←', 'J'], desc: 'Lùi lại 10 giây' },
+      { keys: ['→', 'L'], desc: 'Tiến tới 10 giây' },
+    ],
+  },
+  {
+    title: 'Âm lượng',
+    items: [
+      { keys: ['↑'], desc: 'Tăng âm lượng 10%' },
+      { keys: ['↓'], desc: 'Giảm âm lượng 10%' },
+      { keys: ['M'], desc: 'Bật / tắt tiếng' },
+    ],
+  },
+  {
+    title: 'Tốc độ phát',
+    items: [
+      { keys: [']'], desc: 'Tăng tốc độ phát' },
+      { keys: ['['], desc: 'Giảm tốc độ phát' },
+      { keys: ['Shift', '.'], desc: 'Tăng tốc độ phát' },
+      { keys: ['Shift', ','], desc: 'Giảm tốc độ phát' },
+    ],
+  },
+  {
+    title: 'Hiển thị',
+    items: [
+      { keys: ['F'], desc: 'Toàn màn hình' },
+      { keys: ['T'], desc: 'Chế độ rạp chiếu (Theater mode)' },
+      { keys: ['P'], desc: 'Hình trong hình (Picture-in-Picture)' },
+      { keys: ['/'], desc: 'Mở / đóng bảng phím tắt này' },
+      { keys: ['Esc'], desc: 'Đóng menu hoặc bảng phím tắt' },
+    ],
+  },
+];
+
+const AUDIO_SAVER_BARS = [0.9, 0.45, 1.1, 0.65, 1.3, 0.55, 0.95, 0.75, 1.2, 0.5, 1.05, 0.85];
+
 interface VideoPlayerProps {
   embedUrl: string;
   m3u8Url?: string;
+  nextM3u8Url?: string;
   serverIndex?: number;
   servers?: PlayerServerOption[];
   onSelectServer?: (index: number) => void;
@@ -487,6 +504,7 @@ interface VideoPlayerProps {
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   embedUrl,
   m3u8Url,
+  nextM3u8Url,
   serverIndex,
   servers,
   onSelectServer,
@@ -562,7 +580,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [playerModeProp]);
 
   const [autoIngested, setAutoIngested] = useState(false);
-  const [FragmentLoader] = useState(() => createFilm4kFragmentLoader(null));
+  const fragmentLoaderRef = useRef<Film4kLoaderClass | null>(null);
+  const playlistLoaderRef = useRef<ReturnType<typeof createFilm4kPlaylistLoader> | null>(null);
   const [isInitializingHls, setIsInitializingHls] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
 
@@ -681,12 +700,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const prevSubtitleDelayRef = useRef<number>(subtitleDelay);
 
   // ===== Stream Health & Buffer Gauge =====
-  const [videoFilter, setVideoFilter] = useState<string | undefined>(() =>
-    buildFilterCss(prefs.colorFilter)
+  const videoFilter = useMemo(
+    () => buildFilterCss({ brightness, contrast, saturation }),
+    [brightness, contrast, saturation]
   );
-  useEffect(() => {
-    setVideoFilter(buildFilterCss({ brightness, contrast, saturation }));
-  }, [brightness, contrast, saturation]);
 
   const [bufferHealth, setBufferHealth] = useState<{
     ahead: number;
@@ -805,6 +822,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const seekbarRef = useRef<HTMLDivElement | null>(null);
+  const seekFillRef = useRef<HTMLDivElement | null>(null);
+  const seekThumbRef = useRef<HTMLDivElement | null>(null);
+  const lastUiSecondRef = useRef<number>(-1);
+  const lastBufferedRatioRef = useRef<number>(0);
+  const nextM3u8PrefetchedRef = useRef<boolean>(false);
   const hlsRef = useRef<Hls | null>(null);
   const lastEpKeyRef = useRef<string>('');
   const lastStreamUrlRef = useRef<string>('');
@@ -882,9 +904,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
-      FragmentLoader.reset();
+      fragmentLoaderRef.current?.reset();
     };
-  }, [FragmentLoader]);
+  }, []);
 
   // Revoke & clear custom uploaded subtitle when switching episode or movie (`FE-PLY-05`)
   useEffect(() => {
@@ -948,7 +970,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   useEffect(() => {
     hlsFallbackErrorRef.current = false;
-    FragmentLoader.reset();
+    fragmentLoaderRef.current?.reset();
     if (playerModeProp === 'embed') {
       isManualModeRef.current = true;
       return;
@@ -957,7 +979,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (playerModeProp === undefined && (m3u8Url || movieSlug)) {
       setPlayerMode('hls');
     }
-  }, [m3u8Url, serverIndex, movieSlug, episodeName, playerModeProp, FragmentLoader, setPlayerMode]);
+  }, [m3u8Url, serverIndex, movieSlug, episodeName, playerModeProp, setPlayerMode]);
 
   useEffect(() => {
     if (movieSlug && episodeSlug) {
@@ -1664,13 +1686,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     triggerFeedback('Đã đặt lại màu sắc');
   }, [triggerFeedback]);
 
-  const activeColorPreset: ColorPreset | 'custom' = (() => {
+  const activeColorPreset: ColorPreset | 'custom' = useMemo(() => {
     const current = { brightness, contrast, saturation };
     for (const k of Object.keys(FILTER_PRESETS) as ColorPreset[]) {
       if (filterEqualsPreset(current, FILTER_PRESETS[k].values)) return k;
     }
     return 'custom';
-  })();
+  }, [brightness, contrast, saturation]);
 
   // Sync buffered regions + immediate Stream Health gauge data (`WP-MED-05`)
   const syncBufferMetrics = useCallback(
@@ -1679,7 +1701,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         for (let i = video.buffered.length - 1; i >= 0; i--) {
           if (video.buffered.start(i) <= video.currentTime + 0.25) {
             const ratio = Math.min(1, video.buffered.end(i) / video.duration);
-            setBufferedRatio(ratio);
+            if (Math.abs(ratio - lastBufferedRatioRef.current) >= 0.005 || ratio === 1) {
+              lastBufferedRatioRef.current = ratio;
+              setBufferedRatio(ratio);
+            }
             if (showHealthGauge || forceGaugeSync) {
               const ahead = Math.max(0, video.buffered.end(i) - video.currentTime);
               const hls = hlsRef.current as HlsInternalBandwidth | null;
@@ -1712,9 +1737,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (showHealthGauge && videoRef.current) {
       syncBufferMetrics(videoRef.current, true);
     }
-  }, [showHealthGauge, currentTime, duration, syncBufferMetrics]);
+  }, [showHealthGauge, duration, syncBufferMetrics]);
 
-  const bufferHealthStatus = (() => {
+  const bufferHealthStatus = useMemo(() => {
     if (bufferHealth.ahead === 0 && !isPlaying && currentTime === 0) {
       return {
         label: 'Sẵn sàng',
@@ -1761,7 +1786,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       dot: 'bg-amber-400',
       bar: 'bg-amber-400',
     };
-  })();
+  }, [bufferHealth.ahead, isPlaying, currentTime]);
   const bufferGaugePercent = Math.min(100, (bufferHealth.ahead / 60) * 100);
 
   const handleHealthGaugeToggle = useCallback(() => {
@@ -1829,7 +1854,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       if (audioSaverRef.current) {
         setAudioSaver(false);
       }
-      if (hlsRef.current && Hls.isSupported()) {
+      if (hlsRef.current) {
         hlsRef.current.autoLevelCapping = -1;
         hlsRef.current.currentLevel = levelIndex;
         if (levelIndex !== -1) {
@@ -1932,7 +1957,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setHlsSubtitleTracks([]);
     setCurrentSubtitleTrack(-1);
     setCurrentLevel(-1);
-  }, [movieSlug, episodeSlug, currentEpisodeSlug, serverIndex, m3u8Url]);
+    lastUiSecondRef.current = -1;
+    lastBufferedRatioRef.current = 0;
+    nextM3u8PrefetchedRef.current = false;
+  }, [movieSlug, episodeSlug, currentEpisodeSlug, serverIndex, m3u8Url, nextM3u8Url]);
 
   // Global keyboard shortcuts (stable callbacks -> no 4Hz listener churn!)
   useEffect(() => {
@@ -2103,7 +2131,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     let isDisposed = false;
     const activeEpSlug = currentEpisodeSlug || episodeSlug;
-    const epNum = parseEpisodeNum(activeEpSlug, episodeName);
+    const epNum = parseEpisodeNumber(activeEpSlug, episodeName);
 
     let checkStreamTimer: ReturnType<typeof setTimeout> | null = null;
     if (!isManualModeRef.current && playerModeProp !== 'embed') {
@@ -2170,7 +2198,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     let isDisposed = false;
     const video = videoRef.current;
     const activeEpSlug = currentEpisodeSlug || episodeSlug;
-    const epNum = parseEpisodeNum(activeEpSlug, episodeName);
+    const epNum = parseEpisodeNumber(activeEpSlug, episodeName);
     const currentEpKey = m3u8Url || `${movieSlug || ''}:${activeEpSlug || epNum}`;
 
     let streamUrl: string;
@@ -2238,7 +2266,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       nativeErrorCountRef.current = 0;
       setPlaybackError(false);
       hlsFallbackErrorRef.current = false;
-      FragmentLoader.reset();
+      fragmentLoaderRef.current?.reset();
       setIsInitializingHls(false);
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
@@ -2286,22 +2314,47 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       }
     };
 
-    const startHls = () => {
+    const startHls = async () => {
       if (isDisposed || !videoRef.current) return;
 
-      if (Hls.isSupported()) {
+      let HlsClass: typeof Hls | null = null;
+      try {
+        HlsClass = await loadHlsClass();
+      } catch {
+        HlsClass = null;
+      }
+      if (isDisposed || !videoRef.current) return;
+
+      if (HlsClass && HlsClass.isSupported()) {
         if (hlsRef.current) {
           hlsRef.current.destroy();
           hlsRef.current = null;
         }
+        if (!fragmentLoaderRef.current) {
+          fragmentLoaderRef.current = createFilm4kFragmentLoader(
+            HlsClass.DefaultConfig.loader,
+            null
+          );
+        }
+        if (!playlistLoaderRef.current) {
+          playlistLoaderRef.current = createFilm4kPlaylistLoader(
+            HlsClass.DefaultConfig.loader
+          );
+        }
 
-        const hls = new Hls({
-          fLoader: FragmentLoader,
+        const hls = new HlsClass({
+          fLoader: fragmentLoaderRef.current,
+          pLoader: playlistLoaderRef.current,
           enableWorker: true,
+          startFragPrefetch: true,
           lowLatencyMode: false,
-          backBufferLength: 90,
-          maxBufferLength: 60,
-          maxMaxBufferLength: 120,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
+          backBufferLength: 30,
+          fragLoadingTimeOut: 15000,
+          manifestLoadingTimeOut: 10000,
+          abrEwmaDefaultEstimate: 2_500_000,
+          capLevelToPlayerSize: true,
           startPosition: savedPosition > 0 ? savedPosition : -1,
         });
         hlsRef.current = hls;
@@ -2309,7 +2362,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hls.loadSource(streamUrl);
         hls.attachMedia(video);
 
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
           setIsInitializingHls(false);
           retryCountRef.current = 0;
 
@@ -2427,14 +2480,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           }
         });
 
-        hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+        hls.on(HlsClass.Events.LEVEL_SWITCHED, (_event, data) => {
           const level = hls.levels?.[data.level];
           if (level) {
             setActiveHeight(level.height || 0);
           }
         });
 
-        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
+        hls.on(HlsClass.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
           const tracks = (data.audioTracks || []) as RawMediaTrack[];
           if (tracks.length > 0) {
             const parsedAudios: AudioTrackOption[] = tracks.map((tr, idx) => {
@@ -2476,13 +2529,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           }
         });
 
-        hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
+        hls.on(HlsClass.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
           if (typeof data.id === 'number') {
             setCurrentAudioTrack(data.id);
           }
         });
 
-        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
+        hls.on(HlsClass.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
           if (data.subtitleTracks && data.subtitleTracks.length > 0) {
             const parsedSubs: HlsSubtitleTrackOption[] = data.subtitleTracks.map(
               (tr, idx) => ({
@@ -2496,16 +2549,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           }
         });
 
-        hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_event, data) => {
+        hls.on(HlsClass.Events.SUBTITLE_TRACK_SWITCH, (_event, data) => {
           if (typeof data.id === 'number') {
             setCurrentSubtitleTrack(data.id);
           }
         });
 
-        hls.on(Hls.Events.ERROR, (_event, data) => {
+        hls.on(HlsClass.Events.ERROR, (_event, data) => {
           if (data.fatal && !playbackFailed) {
             switch (data.type) {
-              case Hls.ErrorTypes.NETWORK_ERROR:
+              case HlsClass!.ErrorTypes.NETWORK_ERROR:
                 if (retryCountRef.current < 2) {
                   retryCountRef.current += 1;
                   setIsInitializingHls(true);
@@ -2522,7 +2575,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   failPlayback();
                 }
                 break;
-              case Hls.ErrorTypes.MEDIA_ERROR:
+              case HlsClass!.ErrorTypes.MEDIA_ERROR:
                 if (
                   data.details === 'bufferAppendError' &&
                   hls.audioTracks &&
@@ -2638,7 +2691,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     key,
     deepLinkTime,
     validatedEmbedUrl,
-    FragmentLoader,
     setPlayerMode,
   ]);
 
@@ -2651,7 +2703,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     nativeErrorCountRef.current = 0;
     setPlaybackError(false);
     hlsFallbackErrorRef.current = false;
-    FragmentLoader.reset();
+    fragmentLoaderRef.current?.reset();
+    clearManifestCache(lastStreamUrlRef.current);
     setIsInitializingHls(false);
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
@@ -3123,26 +3176,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const effectiveSubSize = subtitle?.size ?? prefs.subtitleSize;
   const effectiveSubColor = subtitle?.color ?? prefs.subtitleColor;
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sizeVal =
+      effectiveSubSize === 'sm' ? '0.85em' : effectiveSubSize === 'lg' ? '1.5em' : '1.1em';
+    document.documentElement.style.setProperty('--bofilm-cue-size', sizeVal);
+    document.documentElement.style.setProperty('--bofilm-cue-color', effectiveSubColor);
+  }, [effectiveSubSize, effectiveSubColor]);
+
   return (
     <>
-      <style>
-        {`video::cue {
-          font-size: ${
-            effectiveSubSize === 'sm'
-              ? '0.85em'
-              : effectiveSubSize === 'lg'
-              ? '1.5em'
-              : '1.1em'
-          };
-          color: ${effectiveSubColor};
-          background: rgba(0, 0, 0, 0.65);
-          font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif;
-          text-shadow: 0 2px 4px rgba(0,0,0,0.9);
-        }
-        video::-webkit-media-text-track-container {
-          transform: translateY(-8%) !important;
-        }`}
-      </style>
 
       {isDimmed && (
         <div
@@ -3186,49 +3229,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </div>
 
             <div className="p-5 space-y-5">
-              {[
-                {
-                  title: 'Phát / Tạm dừng',
-                  items: [
-                    { keys: ['Space'], desc: 'Phát hoặc tạm dừng video' },
-                    { keys: ['K'], desc: 'Phát hoặc tạm dừng video' },
-                  ],
-                },
-                {
-                  title: 'Tua video',
-                  items: [
-                    { keys: ['←', 'J'], desc: 'Lùi lại 10 giây' },
-                    { keys: ['→', 'L'], desc: 'Tiến tới 10 giây' },
-                  ],
-                },
-                {
-                  title: 'Âm lượng',
-                  items: [
-                    { keys: ['↑'], desc: 'Tăng âm lượng 10%' },
-                    { keys: ['↓'], desc: 'Giảm âm lượng 10%' },
-                    { keys: ['M'], desc: 'Bật / tắt tiếng' },
-                  ],
-                },
-                {
-                  title: 'Tốc độ phát',
-                  items: [
-                    { keys: [']'], desc: 'Tăng tốc độ phát' },
-                    { keys: ['['], desc: 'Giảm tốc độ phát' },
-                    { keys: ['Shift', '.'], desc: 'Tăng tốc độ phát' },
-                    { keys: ['Shift', ','], desc: 'Giảm tốc độ phát' },
-                  ],
-                },
-                {
-                  title: 'Hiển thị',
-                  items: [
-                    { keys: ['F'], desc: 'Toàn màn hình' },
-                    { keys: ['T'], desc: 'Chế độ rạp chiếu (Theater mode)' },
-                    { keys: ['P'], desc: 'Hình trong hình (Picture-in-Picture)' },
-                    { keys: ['/'], desc: 'Mở / đóng bảng phím tắt này' },
-                    { keys: ['Esc'], desc: 'Đóng menu hoặc bảng phím tắt' },
-                  ],
-                },
-              ].map((group) => (
+              {SHORTCUT_GROUPS.map((group) => (
                 <div key={group.title} className="space-y-1.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-lime-400">
                     {group.title}
@@ -3278,12 +3279,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               animation: 'bofilm-ambient-drift 14s ease-in-out infinite',
             }}
           />
-        )}
-        {ambientGlow && (
-          <style>{`@keyframes bofilm-ambient-drift {
-            0%, 100% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-          }`}</style>
         )}
 
         {/* Top Control Bar */}
@@ -3552,10 +3547,35 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   }
                 }}
                 onTimeUpdate={() => {
-                  if (!videoRef.current || isScrubbingRef.current) return;
-                  const cur = videoRef.current.currentTime;
-                  setCurrentTime(cur);
-                  syncBufferMetrics(videoRef.current);
+                  const video = videoRef.current;
+                  if (!video || isScrubbingRef.current) return;
+                  const cur = video.currentTime;
+                  const dur = video.duration || 0;
+
+                  // Direct DOM progress bar update (smooth 4Hz without forcing full React reconciliation)
+                  if (dur > 0) {
+                    const pct = `${Math.min(100, Math.max(0, (cur / dur) * 100))}%`;
+                    if (seekFillRef.current) seekFillRef.current.style.width = pct;
+                    if (seekThumbRef.current) seekThumbRef.current.style.left = pct;
+
+                    // Prefetch next episode's master.m3u8 once playback passes 75%
+                    if (
+                      !nextM3u8PrefetchedRef.current &&
+                      nextM3u8Url &&
+                      cur / dur >= 0.75
+                    ) {
+                      nextM3u8PrefetchedRef.current = true;
+                      void prefetchManifest(nextM3u8Url);
+                    }
+                  }
+
+                  // Reconcile React UI only when the displayed whole second changes (4x fewer renders)
+                  const wholeSec = Math.floor(cur);
+                  if (wholeSec !== lastUiSecondRef.current) {
+                    lastUiSecondRef.current = wholeSec;
+                    setCurrentTime(cur);
+                    syncBufferMetrics(video);
+                  }
 
                   if (Math.abs(cur - lastSavedPosRef.current) >= 4) {
                     lastSavedPosRef.current = cur;
@@ -3564,7 +3584,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         movieSlug,
                         episodeSlug,
                         cur,
-                        videoRef.current.duration
+                        video.duration
                       );
                     }
                   }
@@ -4035,12 +4055,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   className="player-controls-interactive absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#050d06]"
                   onDoubleClick={() => handleAudioSaverToggle()}
                 >
-                  <style>{`@keyframes bofilm-wave-dance {
-                    0%, 100% { transform: scaleY(0.35); }
-                    50% { transform: scaleY(1); }
-                  }`}</style>
                   <div className="flex items-end justify-center gap-1 h-16 sm:h-24" aria-hidden="true">
-                    {[0.9, 0.45, 1.1, 0.65, 1.3, 0.55, 0.95, 0.75, 1.2, 0.5, 1.05, 0.85].map(
+                    {AUDIO_SAVER_BARS.map(
                       (amp, i) => (
                         <span
                           key={`wb-${i}`}
@@ -4187,6 +4203,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                       style={{ width: `${bufferedRatio * 100}%` }}
                     />
                     <div
+                      ref={seekFillRef}
                       className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-lime-500 via-lime-400 to-emerald-400 rounded-full"
                       style={{
                         width: `${duration ? (currentTime / duration) * 100 : 0}%`,
@@ -4195,6 +4212,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   </div>
 
                   <div
+                    ref={seekThumbRef}
                     className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-white opacity-0 group-hover/bar:opacity-100 group-focus-visible/bar:opacity-100 group-active/bar:opacity-100 transition-all pointer-events-none"
                     style={{
                       left: `${duration ? (currentTime / duration) * 100 : 0}%`,

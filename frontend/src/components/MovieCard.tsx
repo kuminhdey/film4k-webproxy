@@ -1,42 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react';
 import { Play, Bookmark, Film } from 'lucide-react';
 import { MovieItem } from '../types';
-import { getImageUrl, isFavorite, toggleFavorite } from '../utils';
+import {
+  getImageUrl,
+  getFavoritesSnapshot,
+  subscribeFavorites,
+  toggleFavorite,
+} from '../utils';
+import { prefetchMovieIntent } from '../utils/prefetch';
 
 interface MovieCardProps {
   movie: MovieItem;
-  onClick: () => void;
+  onClick?: () => void;
+  onSelect?: (slug: string) => void;
   onFavoriteToggle?: () => void;
 }
 
-export const MovieCard: React.FC<MovieCardProps> = ({
+const MovieCardInner: React.FC<MovieCardProps> = ({
   movie,
   onClick,
+  onSelect,
   onFavoriteToggle,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [fav, setFav] = useState(() => isFavorite(movie.slug));
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Single centralized reactive favorites store (`FE-04`: zero per-card JSON.parse or window listeners)
+  const favoritesSet = useSyncExternalStore(
+    subscribeFavorites,
+    getFavoritesSnapshot,
+    getFavoritesSnapshot
+  );
+  const fav = favoritesSet.has(movie.slug);
 
   useEffect(() => {
-    const syncFav = () => setFav(isFavorite(movie.slug));
-    window.addEventListener('bofilm_favorites_update', syncFav);
-    window.addEventListener('storage', syncFav);
     return () => {
-      window.removeEventListener('bofilm_favorites_update', syncFav);
-      window.removeEventListener('storage', syncFav);
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+      }
     };
-  }, [movie.slug]);
+  }, []);
 
   const handleFav = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = toggleFavorite(movie.slug);
-    setFav(updated);
+    toggleFavorite(movie.slug);
     if (onFavoriteToggle) onFavoriteToggle();
   };
 
-  const rawImage = movie.thumb_url || movie.poster_url;
-  const imageSrc = !imgError && rawImage ? getImageUrl(rawImage) : '/logo.png';
+  const scheduleIntentPrefetch = () => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => {
+      hoverTimerRef.current = null;
+      prefetchMovieIntent(movie.slug, 'detail');
+    }, 110);
+  };
+
+  const cancelIntentPrefetch = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  const triggerImmediatePrefetch = () => {
+    cancelIntentPrefetch();
+    prefetchMovieIntent(movie.slug, 'detail');
+  };
+
+  const rawImage = movie.poster_url || movie.thumb_url;
+  const imageSrc = !imgError && rawImage ? getImageUrl(rawImage, 'card') : '/logo.png';
 
   const yearDisplay =
     typeof movie.year === 'object' ? JSON.stringify(movie.year) : movie.year;
@@ -53,7 +86,11 @@ export const MovieCard: React.FC<MovieCardProps> = ({
       return;
     }
     e.preventDefault();
-    onClick();
+    if (onSelect) {
+      onSelect(movie.slug);
+    } else if (onClick) {
+      onClick();
+    }
   };
 
   return (
@@ -61,6 +98,10 @@ export const MovieCard: React.FC<MovieCardProps> = ({
       <a
         href={`/phim/${movie.slug}`}
         onClick={handleClick}
+        onMouseEnter={scheduleIntentPrefetch}
+        onMouseLeave={cancelIntentPrefetch}
+        onFocus={triggerImmediatePrefetch}
+        onPointerDown={triggerImmediatePrefetch}
         aria-label={`Xem chi tiết ${movie.name}`}
         className="absolute inset-0 z-10 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-400"
       />
@@ -156,3 +197,6 @@ export const MovieCard: React.FC<MovieCardProps> = ({
     </div>
   );
 };
+
+export const MovieCard = React.memo(MovieCardInner);
+MovieCard.displayName = 'MovieCard';

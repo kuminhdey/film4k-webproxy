@@ -17,26 +17,29 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
+    cssCodeSplit: true,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/hls.js')) {
+          const normalized = id.replace(/\\/g, '/');
+          if (normalized.includes('/node_modules/hls.js/')) {
             return 'vendor-hls';
           }
           if (
-            id.includes('node_modules/react/') ||
-            id.includes('node_modules/react-dom/') ||
-            id.includes('node_modules/scheduler/')
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
           ) {
             return 'vendor-react';
           }
-          if (id.includes('node_modules/lucide-react')) {
+          if (normalized.includes('/node_modules/lucide-react/')) {
             return 'vendor-icons';
           }
-          if (id.includes('node_modules/dompurify')) {
+          if (normalized.includes('/node_modules/dompurify/')) {
             return 'vendor-sanitize';
           }
         },

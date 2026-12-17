@@ -13,11 +13,13 @@ import {
   Server,
   AlertCircle,
 } from 'lucide-react';
-import { getMovieDetail } from '../api';
+import { getMovieDetail, normalizeStreamUrl } from '../api';
 import { MovieDetail } from '../types';
 import { FilmSynopsis } from './FilmSynopsis';
 import { RelatedMoviesRow } from './RelatedMoviesRow';
 import { getImageUrl, isFavorite, toggleFavorite } from '../utils';
+import { prefetchWatchBundle } from '../utils/prefetch';
+import { prefetchManifest } from '../utils/manifestPrefetch';
 
 interface MovieDetailPageProps {
   slug: string;
@@ -40,6 +42,11 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({
   const [fav, setFav] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeServerIndex, setActiveServerIndex] = useState(initialServerIndex ?? 0);
+
+  // Eagerly preload WatchPage + hls.js as soon as user enters MovieDetailPage
+  useEffect(() => {
+    prefetchWatchBundle();
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -159,6 +166,19 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({
   const targetWatchSlug = firstEp?.slug || (isSingleMovie ? 'full' : 'tap-1');
   const serverQuery = activeServerIndex > 0 ? `?server=${activeServerIndex}` : '';
   const watchHref = `/xem-phim/${slug}/${targetWatchSlug}${serverQuery}`;
+  const targetStreamUrl = normalizeStreamUrl(firstEp?.m3u8, slug, {
+    epNum: firstEp?.globalIndex || firstEp?.episode || 1,
+    isSeries: !isSingleMovie,
+    season: firstEp?.season,
+    serverIndex: activeServerIndex,
+  });
+
+  const handleIntentWatch = () => {
+    prefetchWatchBundle();
+    if (targetStreamUrl) {
+      void prefetchManifest(targetStreamUrl);
+    }
+  };
 
   const yearStr =
     typeof movie.year === 'object' ? JSON.stringify(movie.year) : movie.year;
@@ -195,10 +215,10 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({
         {bgImage && (
           <div className="absolute inset-0 z-0">
             <img
-              src={getImageUrl(bgImage)}
+              src={getImageUrl(bgImage, 'w342')}
               alt=""
-              width={1280}
-              height={720}
+              width={342}
+              height={192}
               decoding="async"
               className="w-full h-full object-cover blur-2xl opacity-20 transform scale-110"
             />
@@ -211,10 +231,12 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({
           <div className="w-48 sm:w-56 md:w-64 flex-shrink-0 mx-auto md:mx-0">
             <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-black/60 border border-lime-500/30 shadow-[0_10px_35px_rgba(0,0,0,0.8)] relative">
               <img
-                src={getImageUrl(movie.thumb_url || movie.poster_url)}
+                src={getImageUrl(movie.poster_url || movie.thumb_url, 'w500')}
                 alt={movie.name}
                 width={320}
                 height={480}
+                loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 className="w-full h-full object-cover"
                 onError={(e) => {
@@ -336,6 +358,8 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({
             <div className="flex flex-wrap items-center gap-3 pt-3">
               <a
                 href={watchHref}
+                onMouseEnter={handleIntentWatch}
+                onFocus={handleIntentWatch}
                 onClick={handleWatchClick}
                 className="min-h-[44px] flex items-center gap-2 px-6 py-3 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-extrabold text-sm transition-all hover:-translate-y-0.5 shadow-[0_4px_18px_rgba(132,204,22,0.35)] cursor-pointer"
               >

@@ -196,7 +196,7 @@ export default function LiveSearch({ onSelectMovie }: LiveSearchProps) {
                     <div className="w-12 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-black/50 border border-lime-500/20">
                       {item.thumb_url ? (
                         <img
-                          src={getImageUrl(item.thumb_url)}
+                          src={getImageUrl(item.thumb_url, 'w185')}
                           alt={item.name}
                           width={48}
                           height={64}

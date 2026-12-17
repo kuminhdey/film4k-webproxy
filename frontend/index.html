@@ -23,9 +23,106 @@
     <meta name="msapplication-TileColor" content="#060b05" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="dns-prefetch" href="https://image.tmdb.org" />
+    <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
     <script>
       (function () {
+        // Route-aware early API + LCP hero image + HLS manifest bootstrap BEFORE React mounts (`FE-02`)
+        try {
+          var p = window.location.pathname || '/';
+          var qs = new URLSearchParams(window.location.search || '');
+          var jsonHeaders = { Accept: 'application/json' };
+
+          if (p === '/' || p === '/index.html') {
+            var homePromise = fetch('/api/home', { credentials: 'same-origin', headers: jsonHeaders })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .catch(function () { return null; });
+            window.__BOFILM_HOME_PREFETCH__ = homePromise;
+            homePromise.then(function (data) {
+              if (!data) return;
+              var list = data.hero_banners || data.hero || data.top || data.list;
+              var first = Array.isArray(list) && list.length > 0 ? list[0] : null;
+              var rawImg = first && (first.thumb_url || first.backdrop || first.poster_url || first.poster);
+              if (!rawImg || typeof rawImg !== 'string') return;
+              var imgUrl = rawImg.trim();
+              if (imgUrl.indexOf('//') === 0) imgUrl = 'https:' + imgUrl;
+              if (imgUrl.indexOf('image.tmdb.org/t/p/') !== -1) {
+                var tok = window.innerWidth < 768 ? 'w780' : 'w1280';
+                imgUrl = imgUrl.replace(/\/t\/p\/(original|w\d+)\//i, '/t/p/' + tok + '/');
+              } else if (imgUrl.indexOf('http://') === 0 || imgUrl.indexOf('https://') === 0) {
+                imgUrl = '/api/proxy/image?url=' + encodeURIComponent(imgUrl);
+              }
+              var preload = document.createElement('link');
+              preload.rel = 'preload';
+              preload.as = 'image';
+              preload.setAttribute('fetchpriority', 'high');
+              preload.href = imgUrl;
+              document.head.appendChild(preload);
+            });
+          } else {
+            var watchMatch = p.match(/^\/(?:xem-phim|watch)\/([^/]+)(?:\/([^/]+))?/);
+            var detailMatch = !watchMatch && p.match(/^\/(?:phim|movie)\/([^/]+)/);
+            var slug = watchMatch ? watchMatch[1] : detailMatch ? detailMatch[1] : '';
+            if (slug) {
+              var detailUrl = '/api/movies/' + encodeURIComponent(slug);
+              window.__BOFILM_DETAIL_PREFETCH__ = {
+                slug: slug,
+                promise: fetch(detailUrl, { credentials: 'same-origin', headers: jsonHeaders })
+                  .then(function (r) { return r.ok ? r.json() : null; })
+                  .catch(function () { return null; }),
+              };
+            }
+            if (watchMatch && slug) {
+              var epSlug = watchMatch[2] || '';
+              var srvParam = qs.get('server');
+              var srvNum = srvParam && /^\d+$/.test(srvParam) ? parseInt(srvParam, 10) : 0;
+              var m3u8Path = '';
+              if (!epSlug || epSlug === 'full' || epSlug === 'tap-1' || epSlug === '1') {
+                m3u8Path = '/api/stream/' + encodeURIComponent(slug) + '/master.m3u8';
+                if (srvNum > 0) m3u8Path += '?server=' + srvNum;
+              } else {
+                var seMatch = epSlug.match(/^s(\d+)[-_]?(?:e|tap|ep)[-_]?(\d+)$/i);
+                if (seMatch) {
+                  var sNum = parseInt(seMatch[1], 10);
+                  var eNum = parseInt(seMatch[2], 10);
+                  var mParams = new URLSearchParams();
+                  if (sNum > 1) mParams.set('season', String(sNum));
+                  if (srvNum > 0) mParams.set('server', String(srvNum));
+                  var mQs = mParams.toString();
+                  m3u8Path = '/api/stream/' + encodeURIComponent(slug) + (eNum > 1 || sNum > 1 ? '/ep/' + eNum : '') + '/master.m3u8' + (mQs ? '?' + mQs : '');
+                }
+              }
+              if (m3u8Path) {
+                var mStart = typeof performance !== 'undefined' ? performance.now() : 0;
+                window.__BOFILM_EARLY_MANIFEST__ = {
+                  url: m3u8Path,
+                  startedAt: mStart,
+                  promise: fetch(m3u8Path, { credentials: 'same-origin' })
+                    .then(function (r) {
+                      if (!r.ok) return null;
+                      return r.text().then(function (txt) {
+                        return txt && txt.indexOf('#EXTM3U') !== -1 ? { text: txt, url: r.url || m3u8Path } : null;
+                      });
+                    })
+                    .catch(function () { return null; }),
+                };
+              }
+            }
+          }
+        } catch (_) {}
+
         function isStaleChunkError(msg) {
           if (!msg || typeof msg !== 'string') return false;
           return (

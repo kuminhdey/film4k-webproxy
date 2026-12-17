@@ -9,6 +9,80 @@ const LEGACY_PROXY_HOSTS = new Set([
   'secret1.dangducminh.io.vn',
 ]);
 
+export type TmdbWidthToken = 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original';
+
+export type ImageVariant =
+  | TmdbWidthToken
+  | 'thumb'
+  | 'card'
+  | 'wide'
+  | 'poster'
+  | 'blur'
+  | 'backdrop'
+  | 'hero';
+
+// ===== Centralized Reactive Favorites Store (`FE-04`: zero per-card JSON.parse or window listeners) =====
+let favoritesCache: string[] | null = null;
+let favoritesSetCache: Set<string> | null = null;
+const favoritesListeners = new Set<() => void>();
+let favoritesStorageBound = false;
+
+function readFavoritesFromStorage(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const data = localStorage.getItem(FAVORITES_KEY);
+    if (!data) return [];
+    const parsed: unknown = JSON.parse(data);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function ensureFavoritesCache(): { list: string[]; set: Set<string> } {
+  if (favoritesCache === null || favoritesSetCache === null) {
+    favoritesCache = readFavoritesFromStorage();
+    favoritesSetCache = new Set(favoritesCache);
+  }
+  return { list: favoritesCache, set: favoritesSetCache };
+}
+
+function notifyFavoritesListeners(): void {
+  for (const listener of favoritesListeners) {
+    listener();
+  }
+}
+
+function refreshFavoritesFromStorage(): void {
+  favoritesCache = readFavoritesFromStorage();
+  favoritesSetCache = new Set(favoritesCache);
+  notifyFavoritesListeners();
+}
+
+function bindFavoritesGlobalListeners(): void {
+  if (favoritesStorageBound || typeof window === 'undefined') return;
+  favoritesStorageBound = true;
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === FAVORITES_KEY) {
+      refreshFavoritesFromStorage();
+    }
+  });
+}
+
+export function subscribeFavorites(listener: () => void): () => void {
+  bindFavoritesGlobalListeners();
+  favoritesListeners.add(listener);
+  return () => {
+    favoritesListeners.delete(listener);
+  };
+}
+
+export function getFavoritesSnapshot(): ReadonlySet<string> {
+  return ensureFavoritesCache().set;
+}
+
 export function saveHistory(item: {
   slug: string;
   name: string;
@@ -150,32 +224,29 @@ export function clearHistory() {
 }
 
 export function getFavorites(): string[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const data = localStorage.getItem(FAVORITES_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch {
-    return [];
-  }
+  return [...ensureFavoritesCache().list];
 }
 
 export function isFavorite(slug: string): boolean {
-  return getFavorites().includes(slug);
+  return ensureFavoritesCache().set.has(slug);
 }
 
 export function toggleFavorite(slug: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    const favs = getFavorites();
+    const { list, set } = ensureFavoritesCache();
     let updated: string[];
     let isAdded = false;
-    if (favs.includes(slug)) {
-      updated = favs.filter((s) => s !== slug);
+    if (set.has(slug)) {
+      updated = list.filter((s) => s !== slug);
     } else {
-      updated = [slug, ...favs];
+      updated = [slug, ...list];
       isAdded = true;
     }
+    favoritesCache = updated;
+    favoritesSetCache = new Set(updated);
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(updated));
+    notifyFavoritesListeners();
     window.dispatchEvent(new Event('bofilm_favorites_update'));
     return isAdded;
   } catch (e) {
@@ -188,11 +259,132 @@ export function cn(...classes: (string | undefined | null | false)[]) {
   return classes.filter(Boolean).join(' ');
 }
 
+const TMDB_SIZE_PATH_RE = /^\/t\/p\/(original|w\d+)\//i;
+
+function resolveTmdbWidthToken(variant: ImageVariant): string | null {
+  switch (variant) {
+    case 'w185':
+    case 'thumb':
+      return 'w185';
+    case 'w300':
+    case 'blur':
+      return 'w300';
+    case 'w342':
+    case 'card':
+      return 'w342';
+    case 'w500':
+    case 'wide':
+    case 'poster':
+      return 'w500';
+    case 'w780':
+    case 'backdrop':
+      return 'w780';
+    case 'w1280':
+      return 'w1280';
+    case 'hero':
+      return typeof window !== 'undefined' && window.innerWidth < 768 ? 'w780' : 'w1280';
+    case 'original':
+      return null;
+  }
+}
+
+function optimizeTmdbUrl(parsed: URL, variant: ImageVariant): string {
+  const token = resolveTmdbWidthToken(variant);
+  if (!token || !TMDB_SIZE_PATH_RE.test(parsed.pathname)) {
+    return parsed.toString();
+  }
+  const optimized = new URL(parsed.toString());
+  optimized.pathname = optimized.pathname.replace(TMDB_SIZE_PATH_RE, `/t/p/${token}/`);
+  return optimized.toString();
+}
+
+function parseNormalizedExternalImageUrl(url?: string | null): URL | null {
+  if (!url || typeof url !== 'string') return null;
+  let trimmed = url.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('/api/proxy/image') || trimmed.startsWith('/proxy/image')) {
+    try {
+      const origin =
+        typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+      const wrapper = new URL(trimmed, origin);
+      const inner = wrapper.searchParams.get('url');
+      if (!inner) return null;
+      trimmed = inner.trim();
+    } catch {
+      return null;
+    }
+  }
+
+  if (trimmed.startsWith('//')) {
+    trimmed = `https:${trimmed}`;
+  }
+
+  try {
+    let parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    let guard = 0;
+    while (LEGACY_PROXY_HOSTS.has(parsed.hostname.toLowerCase()) && guard < 3) {
+      guard += 1;
+      const innerUrl = parsed.searchParams.get('url');
+      if (innerUrl) {
+        parsed = new URL(innerUrl);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          return null;
+        }
+      } else {
+        break;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Generates a responsive `srcSet` string for TMDB CDN image URLs (returns `undefined` for non-TMDB URLs).
+ */
+export function getTmdbSrcSet(
+  url?: string | null,
+  widths: (number | TmdbWidthToken)[] = ['w780', 'w1280']
+): string | undefined {
+  const parsed = parseNormalizedExternalImageUrl(url);
+  if (!parsed) return undefined;
+  const host = parsed.hostname.toLowerCase();
+  if (
+    (host !== 'image.tmdb.org' && !host.endsWith('.tmdb.org')) ||
+    !TMDB_SIZE_PATH_RE.test(parsed.pathname)
+  ) {
+    return undefined;
+  }
+
+  const entries: string[] = [];
+  for (const w of widths) {
+    const num =
+      typeof w === 'number'
+        ? w
+        : parseInt(w.replace(/^w/i, ''), 10);
+    if (!Number.isFinite(num) || num <= 0) continue;
+    const candidate = new URL(parsed.toString());
+    candidate.pathname = candidate.pathname.replace(TMDB_SIZE_PATH_RE, `/t/p/w${num}/`);
+    entries.push(`${candidate.toString()} ${num}w`);
+  }
+
+  return entries.length > 0 ? entries.join(', ') : undefined;
+}
+
 /**
  * Validates and normalizes image URLs using strict URL parsing (`new URL()`).
- * Rejects non-HTTP(S) external schemes (e.g., `javascript:`) and unwraps dead legacy proxy hosts.
+ * Rejects non-HTTP(S) external schemes (e.g., `javascript:`), unwraps dead legacy proxy hosts,
+ * and optimizes TMDB image widths per display slot (`FE-04`) to cut payload bytes & improve LCP.
  */
-export function getImageUrl(url?: string | null): string {
+export function getImageUrl(
+  url?: string | null,
+  variant: ImageVariant = 'poster'
+): string {
   if (!url || typeof url !== 'string') {
     return '/logo.png';
   }
@@ -247,7 +439,7 @@ export function getImageUrl(url?: string | null): string {
 
     const host = parsed.hostname.toLowerCase();
     if (host === 'image.tmdb.org' || host.endsWith('.tmdb.org')) {
-      return parsed.toString();
+      return optimizeTmdbUrl(parsed, variant);
     }
 
     return `/api/proxy/image?url=${encodeURIComponent(parsed.toString())}`;

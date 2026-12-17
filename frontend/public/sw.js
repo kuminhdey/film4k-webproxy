@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bofilm-shell-v5';
+const CACHE_NAME = 'bofilm-shell-v6';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
@@ -99,7 +99,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static shell assets only
+  // Cache-first for Vite content-hashed immutable bundles under `/assets/*` (`FE-05`)
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        return fetch(event.request).then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const responseClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseClone).catch(() => {});
+            });
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for unhashed static shell assets (icons, manifest, logos)
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)

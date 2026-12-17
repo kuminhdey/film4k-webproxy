@@ -101,8 +101,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 >
                 <div className="w-14 h-20 rounded-xl overflow-hidden bg-black/60 flex-shrink-0 border border-lime-500/20 relative">
                   <img
-                    src={getImageUrl(item.posterUrl)}
+                    src={getImageUrl(item.posterUrl, 'w185')}
                     alt={item.name}
+                    width={56}
+                    height={80}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     onError={(e) => {
                       (e.target as HTMLElement).style.display = 'none';

@@ -9,48 +9,9 @@ import { RelatedMoviesRow } from './RelatedMoviesRow';
 import { ErrorBoundary } from './ErrorBoundary';
 import { getImageUrl, sanitizeEmbedUrl } from '../utils';
 import { formatEpisodeLabel } from '../episodeLabel.mjs';
-
-/**
- * Helper to parse numeric episode number from slug (`tap-1`, `s2-tap-5`, `s02e05`) or title (`Tập 5`, `Full`)
- * Prioritizes explicit episode patterns after season prefix so `s2-tap-5` parses `5` instead of `2` (`MED-10`).
- */
-export function parseEpisodeNumber(epSlug?: string, epName?: string): number {
-  if (epSlug) {
-    const seasonEpMatch = epSlug.match(/^s\d+[-_\s]*(?:e|tap|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = epSlug.match(/(?:tap|ep|e)[-_]?(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = epSlug.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  if (epName) {
-    const seasonEpMatch = epName.match(/s\d+[-_\s]*(?:e|tap|tập|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = epName.match(/(?:tập|tap|ep|episode)\s*(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = epName.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  return 1;
-}
+import { prefetchWatchBundle } from '../utils/prefetch';
+import { prefetchManifest } from '../utils/manifestPrefetch';
+import { parseEpisodeNumber } from '../utils/episode';
 
 /**
  * Standard authentic HLS URL generator matching historical webproxy logic:
@@ -202,20 +163,48 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     setError(null);
     setFailoverNotice(null);
     failedServersRef.current.clear();
-    setActiveServerIndex(initialServerIndex ?? 0);
+    const targetSrvIdx = initialServerIndex ?? 0;
+    setActiveServerIndex(targetSrvIdx);
+    prefetchWatchBundle();
 
     getMovieDetail(slug)
       .then((data) => {
         if (!isMounted) return;
         if (data) {
           setMovie(data);
-          setActiveServerIndex(
+          const srvLen = data.episodes?.length ?? 0;
+          const validSrvIdx =
             initialServerIndex !== undefined &&
-              initialServerIndex >= 0 &&
-              initialServerIndex < (data.episodes?.length ?? 0)
+            initialServerIndex >= 0 &&
+            initialServerIndex < srvLen
               ? initialServerIndex
-              : 0
+              : 0;
+          setActiveServerIndex(validSrvIdx);
+
+          const srvItems = data.episodes?.[validSrvIdx]?.items || data.episodes?.[0]?.items || [];
+          const epIdx = findEpisodeIndex(srvItems, episodeSlug);
+          const targetEp = srvItems[epIdx] || srvItems[0];
+          const seriesFlag =
+            (data.total_episodes !== undefined && Number(data.total_episodes) > 1) ||
+            srvItems.length > 1;
+          const resolvedEpNum =
+            targetEp?.globalIndex || parseEpisodeNumber(targetEp?.slug, targetEp?.name);
+          const fallbackUrl = getEpisodeHlsUrl(
+            data.slug,
+            resolvedEpNum,
+            seriesFlag,
+            validSrvIdx,
+            targetEp?.season
           );
+          const resolvedUrl = normalizeStreamUrl(targetEp?.m3u8 || fallbackUrl, data.slug, {
+            epNum: resolvedEpNum,
+            isSeries: seriesFlag,
+            season: targetEp?.season,
+            serverIndex: validSrvIdx,
+          });
+          if (resolvedUrl) {
+            void prefetchManifest(resolvedUrl);
+          }
         } else {
           setError('Không thể tải thông tin xem phim. Vui lòng thử lại sau.');
         }
@@ -411,6 +400,29 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   // Strict origin & protocol check on embedUrl (`CRIT-03`)
   const safeEmbedUrl = sanitizeEmbedUrl(currentEpisode?.embed);
 
+  const nextEpNum = nextEpisode
+    ? nextEpisode.globalIndex || parseEpisodeNumber(nextEpisode.slug, nextEpisode.name)
+    : undefined;
+  const nextRawHlsUrl =
+    isSeries && nextEpisode && nextEpNum !== undefined
+      ? getEpisodeHlsUrl(
+          movie.slug,
+          nextEpNum,
+          true,
+          activeServerIndex,
+          nextEpisode.season
+        )
+      : '';
+  const nextHlsStreamUrl =
+    isSeries && nextEpisode
+      ? normalizeStreamUrl(nextEpisode.m3u8 || nextRawHlsUrl, movie.slug, {
+          epNum: nextEpNum,
+          isSeries: true,
+          season: nextEpisode.season,
+          serverIndex: activeServerIndex,
+        })
+      : undefined;
+
   const serverOptionsForPlayer = servers.map((srv, idx) => ({
     index: idx,
     name: srv.server_name || `Server #${idx + 1}`,
@@ -421,6 +433,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       <VideoPlayer
         embedUrl={safeEmbedUrl}
         m3u8Url={hlsStreamUrl}
+        nextM3u8Url={nextHlsStreamUrl}
         serverIndex={activeServerIndex}
         servers={serverOptionsForPlayer}
         onSelectServer={handleSelectServer}
@@ -431,7 +444,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         episodeSlug={
           currentEpisode?.slug || episodeSlug || (isSingleMovie ? 'full' : 'tap-1')
         }
-        posterUrl={getImageUrl(movie.poster_url || movie.thumb_url)}
+        posterUrl={getImageUrl(movie.thumb_url || movie.poster_url, 'w780')}
         playerMode={playerMode}
         onPlayerModeChange={setPlayerMode}
         nextEpisode={
@@ -568,7 +581,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         <div className="flex items-start gap-4">
           <div className="w-16 h-24 rounded-xl overflow-hidden bg-black/50 flex-shrink-0 border border-lime-500/25 hidden sm:block">
             <img
-              src={getImageUrl(movie.thumb_url || movie.poster_url)}
+              src={getImageUrl(movie.poster_url || movie.thumb_url, 'w185')}
               alt={movie.name}
               width={64}
               height={96}

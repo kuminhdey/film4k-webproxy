@@ -78,6 +78,9 @@ function extractPrimaryStreamUrl(raw: Record<string, unknown>): string {
   return '';
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const AdminMovieFormModal: React.FC<AdminMovieFormModalProps> = ({
   open,
   mode,
@@ -99,12 +102,38 @@ export const AdminMovieFormModal: React.FC<AdminMovieFormModalProps> = ({
     if (!dialog.open) {
       dialog.showModal();
     }
+    const focusables = dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (focusables.length > 0 && !dialog.contains(document.activeElement)) {
+      focusables[0].focus();
+    }
     return () => {
       if (dialog.open) {
         dialog.close();
       }
     };
   }, [open]);
+
+  const handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusables = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+
+    if (e.shiftKey) {
+      if (!active || !dialogRef.current.contains(active) || active === first) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!active || !dialogRef.current.contains(active) || active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -268,6 +297,7 @@ export const AdminMovieFormModal: React.FC<AdminMovieFormModalProps> = ({
     <dialog
       ref={dialogRef}
       aria-labelledby="movie-crud-modal-title"
+      onKeyDown={handleDialogKeyDown}
       onCancel={(e) => {
         if (submitting) {
           e.preventDefault();
@@ -368,7 +398,7 @@ export const AdminMovieFormModal: React.FC<AdminMovieFormModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label htmlFor="crud-slug" className="block text-xs font-bold text-[#9ab395] mb-1.5">
-                Định danh đường dẫn (Slug `a-z0-9-`) <span className="text-red-300">*</span>
+                Định danh đường dẫn (Slug a-z0-9-) <span className="text-red-300">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -602,7 +632,7 @@ export const AdminMovieFormModal: React.FC<AdminMovieFormModalProps> = ({
           {/* Stream URL */}
           <div>
             <label htmlFor="crud-stream" className="block text-xs font-bold text-[#9ab395] mb-1.5">
-              URL Luồng Phát Chính (HLS `.m3u8` hoặc Embed)
+              URL Luồng Phát Chính (HLS .m3u8 hoặc Embed)
             </label>
             <input
               id="crud-stream"

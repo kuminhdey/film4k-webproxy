@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Pause, Info, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MovieItem } from '../types';
-import { getImageUrl } from '../utils';
+import { getImageUrl, getTmdbSrcSet } from '../utils';
+import { prefetchMovieDetail } from '../api';
+import { prefetchMovieDetailChunk, prefetchWatchBundle } from '../utils/prefetch';
 
 interface HeroBannerProps {
   movies: MovieItem[];
@@ -74,7 +76,21 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   if (!movies || movies.length === 0) return null;
 
   const current = movies[currentIndex] || movies[0];
-  const bgImage = current.poster_url || current.thumb_url;
+  const bgImage = current.thumb_url || current.poster_url;
+  const isNarrowViewport =
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false;
+  const heroImageUrl = getImageUrl(bgImage, isNarrowViewport ? 'w780' : 'w1280');
+  const heroSrcSet = getTmdbSrcSet(bgImage, ['w780', 'w1280']);
+
+  const handleIntentWatch = () => {
+    prefetchMovieDetail(current.slug);
+    prefetchWatchBundle();
+  };
+
+  const handleIntentDetail = () => {
+    prefetchMovieDetail(current.slug);
+    prefetchMovieDetailChunk();
+  };
 
   const isSingleMovie =
     current.movie_type === 'movie' ||
@@ -122,10 +138,13 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       <div className="absolute inset-0">
         {bgImage && (
           <img
-            src={getImageUrl(bgImage)}
+            src={heroImageUrl}
+            srcSet={heroSrcSet}
+            sizes={heroSrcSet ? '100vw' : undefined}
             alt={current.name}
             width={1280}
             height={720}
+            loading="eager"
             decoding="async"
             fetchPriority="high"
             className="w-full h-full object-cover object-center opacity-45 transition-opacity duration-500 ease-out"
@@ -191,6 +210,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <a
               href={watchPath}
+              onMouseEnter={handleIntentWatch}
+              onFocus={handleIntentWatch}
               onClick={(e) => handleLinkClick(e, () => onWatchMovie(current.slug, targetEpSlug))}
               className="min-h-[44px] flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-extrabold text-sm sm:text-base transition-all hover:-translate-y-0.5 shadow-[0_4px_18px_rgba(132,204,22,0.35)] cursor-pointer focus-visible:ring-2 focus-visible:ring-white"
             >
@@ -200,6 +221,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
             <a
               href={detailPath}
+              onMouseEnter={handleIntentDetail}
+              onFocus={handleIntentDetail}
               onClick={(e) => handleLinkClick(e, () => onSelectMovie(current.slug))}
               className="min-h-[44px] flex items-center gap-2 px-5 py-2.5 sm:py-3 rounded-xl bg-lime-950/55 hover:bg-lime-900/65 text-[#f4fbf0] hover:text-lime-300 font-bold text-sm sm:text-base border border-lime-500/30 transition-all backdrop-blur-md cursor-pointer focus-visible:ring-2 focus-visible:ring-lime-400"
             >

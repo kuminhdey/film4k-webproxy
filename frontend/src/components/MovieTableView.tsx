@@ -41,8 +41,12 @@ export const MovieTableView: React.FC<MovieTableViewProps> = ({
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-12 rounded-lg overflow-hidden bg-black/50 flex-shrink-0 border border-lime-500/20">
                       <img
-                        src={getImageUrl(movie.thumb_url || movie.poster_url)}
+                        src={getImageUrl(movie.poster_url || movie.thumb_url, 'w185')}
                         alt={movie.name}
+                        width={36}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         onError={(e) => {
                           (e.target as HTMLElement).style.display = 'none';
