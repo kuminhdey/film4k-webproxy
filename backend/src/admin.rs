@@ -1301,26 +1301,8 @@ pub async fn admin_cache_clear(
             }
         }
     } else {
-        let base_dir = state.playlist_cache.base_dir();
-        let clear_res = tokio::task::spawn_blocking(move || -> std::io::Result<usize> {
-            let mut count = 0;
-            if base_dir.exists() {
-                for entry in std::fs::read_dir(&base_dir)?.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        std::fs::remove_dir_all(&path)?;
-                        count += 1;
-                    } else if path.is_file() {
-                        std::fs::remove_file(&path)?;
-                    }
-                }
-            }
-            Ok(count)
-        })
-        .await;
-
-        match clear_res {
-            Ok(Ok(count)) => (
+        match state.playlist_cache.clear_all().await {
+            Ok(count) => (
                 StatusCode::OK,
                 Json(serde_json::json!({
                     "success": true,
@@ -1330,19 +1312,8 @@ pub async fn admin_cache_clear(
                 })),
             )
                 .into_response(),
-            Ok(Err(e)) => {
-                error!("Failed clearing playlist cache directory: {}", e);
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({
-                        "success": false,
-                        "error": "Failed to clear playlist cache"
-                    })),
-                )
-                    .into_response()
-            }
             Err(e) => {
-                error!("Blocking task error clearing playlist cache: {}", e);
+                error!("Failed clearing playlist cache directory: {}", e);
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(serde_json::json!({

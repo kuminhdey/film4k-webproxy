@@ -363,6 +363,31 @@ impl CrawlerService {
         HomeResponse::default()
     }
 
+    pub async fn get_home_with_source(&self) -> anyhow::Result<(HomeResponse, &'static str)> {
+        {
+            let guard = self.home_cache.read().unwrap_or_else(|e| e.into_inner());
+            if let Some(ref h) = *guard {
+                return Ok((h.clone(), "ram_hit"));
+            }
+        }
+        let db = self.db.clone();
+        if let Some(cached) = self
+            .db
+            .run_read_blocking(move || db.get_home_cache())
+            .await?
+        {
+            let mut guard = self.home_cache.write().unwrap_or_else(|e| e.into_inner());
+            *guard = Some(cached.clone());
+            return Ok((cached, "sqlite_hit"));
+        }
+        let db = self.db.clone();
+        let fallback = self
+            .db
+            .run_read_blocking(move || db.generate_fallback_home())
+            .await?;
+        Ok((fallback, "db_fallback"))
+    }
+
     pub fn set_home_cache(&self, home: HomeResponse) {
         match self.acquire_lease().and_then(|lease| {
             self.db
@@ -489,35 +514,38 @@ impl CrawlerService {
         items: Option<&Vec<serde_json::Value>>,
         fence_token: i64,
     ) -> anyhow::Result<Vec<MovieSummary>> {
-        let items = items.cloned().unwrap_or_default();
+        let movies: Vec<Movie> = items
+            .map(|list| list.iter().filter_map(parse_home_movie_item).collect())
+            .unwrap_or_default();
+        if movies.is_empty() {
+            return Ok(Vec::new());
+        }
         let db = self.db.clone();
         let owner = self.owner_id.clone();
         self.db
             .run_blocking(move || {
-                let mut summaries = Vec::new();
-                for item in &items {
-                    if let Some(movie) = parse_home_movie_item(item) {
-                        db.upsert_movie_with_fence(&movie, &owner, fence_token)?;
-                        let summary = db
-                            .get_movie_summary_by_slug(&movie.slug)
-                            .ok()
-                            .flatten()
-                            .unwrap_or_else(|| MovieSummary {
-                                id: 0,
-                                slug: movie.slug.clone(),
-                                movie_type: movie.movie_type.clone(),
-                                title_vi: movie.title_vi.clone(),
-                                title_en: movie.title_en.clone(),
-                                year: movie.year,
-                                quality: movie.quality.clone(),
-                                score: movie.score,
-                                genres: movie.genres.clone(),
-                                poster: movie.poster.clone(),
-                                backdrop: movie.backdrop.clone(),
-                                total_episodes: movie.total_episodes,
-                            });
-                        summaries.push(summary);
-                    }
+                db.upsert_movies_batch_with_fence(&movies, &owner, fence_token)?;
+                let mut summaries = Vec::with_capacity(movies.len());
+                for movie in &movies {
+                    let summary = db
+                        .get_movie_summary_by_slug(&movie.slug)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_else(|| MovieSummary {
+                            id: 0,
+                            slug: movie.slug.clone(),
+                            movie_type: movie.movie_type.clone(),
+                            title_vi: movie.title_vi.clone(),
+                            title_en: movie.title_en.clone(),
+                            year: movie.year,
+                            quality: movie.quality.clone(),
+                            score: movie.score,
+                            genres: movie.genres.clone(),
+                            poster: movie.poster.clone(),
+                            backdrop: movie.backdrop.clone(),
+                            total_episodes: movie.total_episodes,
+                        });
+                    summaries.push(summary);
                 }
                 Ok(summaries)
             })

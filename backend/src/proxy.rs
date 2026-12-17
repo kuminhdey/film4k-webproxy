@@ -93,35 +93,86 @@ impl reqwest::dns::Resolve for SafeDnsResolver {
     }
 }
 
-pub fn build_safe_http_client(timeout_secs: u64) -> Client {
-    let mut builder = Client::builder()
+pub fn build_direct_safe_http_client(timeout_secs: u64) -> Client {
+    Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
+        .connect_timeout(Duration::from_secs(10))
         .pool_idle_timeout(Duration::from_secs(90))
-        .redirect(reqwest::redirect::Policy::none());
-
-    if let Ok(proxy_val) = std::env::var("UPSTREAM_PROXY_URL") {
-        let trimmed = proxy_val.trim();
-        if !trimmed.is_empty() {
-            if let Ok(proxy) = reqwest::Proxy::all(trimmed) {
-                builder = builder.proxy(proxy);
-            } else {
-                warn!("Invalid UPSTREAM_PROXY_URL provided, falling back to direct safe client");
-                builder = builder.dns_resolver(Arc::new(SafeDnsResolver)).no_proxy();
-            }
-        } else {
-            builder = builder.dns_resolver(Arc::new(SafeDnsResolver)).no_proxy();
-        }
-    } else {
-        builder = builder.dns_resolver(Arc::new(SafeDnsResolver)).no_proxy();
-    }
-
-    builder.build().unwrap_or_else(|_| Client::new())
+        .pool_max_idle_per_host(16)
+        .tcp_nodelay(true)
+        .dns_resolver(Arc::new(SafeDnsResolver))
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_else(|_| Client::new())
 }
 
-static SHARED_SAFE_CLIENT: LazyLock<Client> = LazyLock::new(|| build_safe_http_client(15));
+pub fn should_route_via_upstream_proxy_with_flag(host: &str, proxy_all: bool) -> bool {
+    if proxy_all {
+        return true;
+    }
+    let host_lower = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    host_lower == "film4k.net"
+        || host_lower.ends_with(".film4k.net")
+        || host_lower == "fiml4k.fun"
+        || host_lower.ends_with(".fiml4k.fun")
+}
+
+pub fn should_route_via_upstream_proxy(host: &str) -> bool {
+    let proxy_all = std::env::var("UPSTREAM_PROXY_ALL")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    should_route_via_upstream_proxy_with_flag(host, proxy_all)
+}
+
+pub fn build_proxied_http_client(timeout_secs: u64) -> Option<Client> {
+    let proxy_val = std::env::var("UPSTREAM_PROXY_URL").ok()?;
+    let trimmed = proxy_val.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match reqwest::Proxy::all(trimmed) {
+        Ok(proxy) => Client::builder()
+            .timeout(Duration::from_secs(timeout_secs))
+            .connect_timeout(Duration::from_secs(10))
+            .pool_idle_timeout(Duration::from_secs(90))
+            .pool_max_idle_per_host(16)
+            .tcp_nodelay(true)
+            .proxy(proxy)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .ok(),
+        Err(_) => {
+            warn!("Invalid UPSTREAM_PROXY_URL provided, falling back to direct safe client");
+            None
+        }
+    }
+}
+
+pub fn build_safe_http_client(timeout_secs: u64) -> Client {
+    build_direct_safe_http_client(timeout_secs)
+}
+
+static SHARED_SAFE_CLIENT: LazyLock<Client> = LazyLock::new(|| build_direct_safe_http_client(15));
+static SHARED_PROXIED_CLIENT: LazyLock<Option<Client>> =
+    LazyLock::new(|| build_proxied_http_client(15));
 
 pub fn shared_safe_http_client() -> &'static Client {
     &SHARED_SAFE_CLIENT
+}
+
+pub fn select_http_client_for_url<'a>(
+    direct_client: &'a Client,
+    target_url: &Url,
+) -> &'a Client {
+    if let Some(host) = target_url.host_str() {
+        if should_route_via_upstream_proxy(host) {
+            if let Some(proxied) = SHARED_PROXIED_CLIENT.as_ref() {
+                return proxied;
+            }
+        }
+    }
+    direct_client
 }
 
 fn classify_reqwest_error(err: &reqwest::Error) -> (StatusCode, &'static str) {
@@ -457,6 +508,23 @@ pub fn is_valid_remote_url(target: &str) -> Result<Url, &'static str> {
     Ok(parsed)
 }
 
+/// Validate resolved socket addresses against blocked internal/private ranges.
+pub fn validate_resolved_addrs(
+    addrs: Result<Vec<SocketAddr>, std::io::Error>,
+) -> Result<SocketAddr, &'static str> {
+    let addrs = addrs.map_err(|_| "Failed to resolve host via DNS")?;
+    let mut first_valid = None;
+    for addr in addrs {
+        if is_blocked_ip(addr.ip()) {
+            return Err("Access to internal host is denied");
+        }
+        if first_valid.is_none() {
+            first_valid = Some(addr);
+        }
+    }
+    first_valid.ok_or("No DNS addresses resolved for host")
+}
+
 /// Resolve host and validate against blocked IP ranges. Fails closed if resolution fails.
 pub async fn resolve_and_validate_host(host: &str, port: u16) -> Result<SocketAddr, &'static str> {
     if let Some(ip) = parse_ip_literal(host) {
@@ -472,23 +540,15 @@ pub async fn resolve_and_validate_host(host: &str, port: u16) -> Result<SocketAd
     let addr_str = format!("{}:{}", host, port);
     let addrs = tokio::net::lookup_host(&addr_str)
         .await
-        .map_err(|_| "Failed to resolve host via DNS")?;
-
-    let mut first_valid = None;
-    for addr in addrs {
-        if is_blocked_ip(addr.ip()) {
-            return Err("Access to internal host is denied");
-        }
-        if first_valid.is_none() {
-            first_valid = Some(addr);
-        }
-    }
-
-    first_valid.ok_or("No DNS addresses resolved for host")
+        .map(|iter| iter.collect::<Vec<_>>());
+    validate_resolved_addrs(addrs)
 }
 
-/// Validate redirect destinations synchronously
-pub fn validate_redirect_target(url: &Url) -> Result<(), &'static str> {
+/// Validate redirect destinations using an explicit DNS resolution result (enables deterministic testing).
+pub fn validate_redirect_target_with_addrs(
+    url: &Url,
+    resolved: Result<Vec<SocketAddr>, std::io::Error>,
+) -> Result<(), &'static str> {
     let host = url.host_str().ok_or("Missing host in redirect")?;
     let host_lower = host.to_lowercase();
     if host_lower == "localhost" {
@@ -514,18 +574,15 @@ pub fn validate_redirect_target(url: &Url) -> Result<(), &'static str> {
     if !is_allowed_origin(&host_lower) {
         return Err("Host not permitted in redirect");
     }
-    let port = url.port_or_known_default().unwrap_or(443);
-    match format!("{}:{}", host, port).to_socket_addrs() {
+    match resolved {
         Ok(addrs) => {
-            let mut has_addr = false;
+            if addrs.is_empty() {
+                return Err("Redirect DNS returned no addresses");
+            }
             for addr in addrs {
-                has_addr = true;
                 if is_blocked_ip(addr.ip()) {
                     return Err("Redirect resolved to blocked internal IP");
                 }
-            }
-            if !has_addr {
-                return Err("Redirect DNS returned no addresses");
             }
         }
         Err(_) => {
@@ -533,6 +590,27 @@ pub fn validate_redirect_target(url: &Url) -> Result<(), &'static str> {
         }
     }
     Ok(())
+}
+
+/// Validate redirect destinations synchronously
+pub fn validate_redirect_target(url: &Url) -> Result<(), &'static str> {
+    let Some(host) = url.host_str() else {
+        return Err("Missing host in redirect");
+    };
+    let host_lower = host.to_lowercase();
+    if host_lower == "localhost"
+        || parse_ip_literal(&host_lower).is_some()
+        || url.scheme() != "https"
+        || url.port().is_some_and(|p| p != 443)
+        || !is_allowed_origin(&host_lower)
+    {
+        return validate_redirect_target_with_addrs(url, Ok(Vec::new()));
+    }
+    let port = url.port_or_known_default().unwrap_or(443);
+    let resolved = format!("{}:{}", host, port)
+        .to_socket_addrs()
+        .map(|iter| iter.collect::<Vec<_>>());
+    validate_redirect_target_with_addrs(url, resolved)
 }
 
 /// Extract the raw upstream target URL from legacy (`https://secret.dangducminh.io.vn/?url=...`)
@@ -1071,7 +1149,8 @@ pub async fn fetch_stream_with_client_and_referer(
             .host_str()
             .ok_or((StatusCode::BAD_REQUEST, "Missing host in URL"))?;
 
-        let mut req = client.get(current_url.as_str());
+        let selected_client = select_http_client_for_url(client, &current_url);
+        let mut req = selected_client.get(current_url.as_str());
         if let Some(r) = range {
             req = req.header(header::RANGE, r);
         }
@@ -1428,7 +1507,8 @@ pub async fn handle_stream_proxy(
                     }
 
                     if !status.is_success() {
-                        let mut resp = (status, body_text).into_response();
+                        let mut resp =
+                            (status, "Upstream stream request failed").into_response();
                         add_security_headers(resp.headers_mut());
                         return resp;
                     }
@@ -1447,7 +1527,7 @@ pub async fn handle_stream_proxy(
                     );
                     return create_m3u8_response(rewritten);
                 } else if !status.is_success() {
-                    let mut resp = (status, body_text).into_response();
+                    let mut resp = (status, "Upstream stream request failed").into_response();
                     add_security_headers(resp.headers_mut());
                     return resp;
                 }
@@ -1644,6 +1724,10 @@ pub async fn handle_image_proxy(
         }
     };
 
+    let digest = <sha2::Sha256 as sha2::Digest>::digest(&bytes);
+    let etag_hex: String = digest.iter().take(8).map(|b| format!("{:02x}", b)).collect();
+    let etag_val = format!("W/\"{}\"", etag_hex);
+
     let mut response = Response::new(Body::from(bytes));
     let headers_mut = response.headers_mut();
     if let Ok(ct_val) = HeaderValue::from_str(&content_type) {
@@ -1651,9 +1735,12 @@ pub async fn handle_image_proxy(
     } else {
         headers_mut.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
     }
+    if let Ok(hv) = HeaderValue::from_str(&etag_val) {
+        headers_mut.insert(header::ETAG, hv);
+    }
     headers_mut.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400, stale-while-revalidate=43200"),
+        HeaderValue::from_static("public, max-age=604800, immutable"),
     );
     headers_mut.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -1672,6 +1759,18 @@ pub mod urlencoding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_split_upstream_proxy_routing_and_pooling() {
+        assert!(should_route_via_upstream_proxy("film4k.net"));
+        assert!(should_route_via_upstream_proxy("api.film4k.net"));
+        assert!(should_route_via_upstream_proxy("fiml4k.fun"));
+        assert!(should_route_via_upstream_proxy("cdn.fiml4k.fun"));
+        assert!(!should_route_via_upstream_proxy("image.tmdb.org"));
+        assert!(!should_route_via_upstream_proxy("p16-ad-site-sign-sg.tiktokcdn.com"));
+        assert!(!should_route_via_upstream_proxy("v16m-default.akamaicdn.net"));
+        assert!(!should_route_via_upstream_proxy("cdn.byteoversea.com"));
+    }
 
     #[test]
     fn test_valid_remote_urls() {
@@ -1806,13 +1905,63 @@ https://v16m-default.akamaicdn.net/chunk01.image
         );
 
         let u_valid = Url::parse("https://film4k.net/api/hls/sub.m3u8").unwrap();
-        assert!(validate_redirect_target(&u_valid).is_ok());
+        let public_addr = vec![SocketAddr::new(
+            IpAddr::V4(std::net::Ipv4Addr::new(93, 184, 216, 34)),
+            443,
+        )];
+        assert!(validate_redirect_target_with_addrs(&u_valid, Ok(public_addr)).is_ok());
+        let sinkhole_addr = vec![SocketAddr::new(
+            IpAddr::V4(std::net::Ipv4Addr::new(198, 18, 3, 88)),
+            443,
+        )];
+        assert_eq!(
+            validate_redirect_target_with_addrs(&u_valid, Ok(sinkhole_addr)).unwrap_err(),
+            "Redirect resolved to blocked internal IP"
+        );
+        assert_eq!(
+            validate_redirect_target_with_addrs(
+                &u_valid,
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "nxdomain"
+                ))
+            )
+            .unwrap_err(),
+            "Failed to resolve redirect host via DNS"
+        );
 
         let u_http = Url::parse("http://film4k.net/api/hls/sub.m3u8").unwrap();
         assert_eq!(
             validate_redirect_target(&u_http).unwrap_err(),
             "Forbidden scheme in redirect"
         );
+    }
+
+    #[test]
+    fn test_upstream_proxy_split_routing_policy() {
+        assert!(should_route_via_upstream_proxy_with_flag("film4k.net", false));
+        assert!(should_route_via_upstream_proxy_with_flag("api.film4k.net", false));
+        assert!(should_route_via_upstream_proxy_with_flag("fiml4k.fun", false));
+        assert!(should_route_via_upstream_proxy_with_flag("cdn.fiml4k.fun.", false));
+
+        // TMDB and CDN media hosts must stay on direct SafeDnsResolver client unless UPSTREAM_PROXY_ALL=1
+        assert!(!should_route_via_upstream_proxy_with_flag("image.tmdb.org", false));
+        assert!(!should_route_via_upstream_proxy_with_flag(
+            "v16m-default.akamaicdn.net",
+            false
+        ));
+        assert!(!should_route_via_upstream_proxy_with_flag(
+            "p16-ad-site-sign-sg.tiktokcdn.com",
+            false
+        ));
+        assert!(!should_route_via_upstream_proxy_with_flag("byteoversea.com", false));
+
+        // Explicit UPSTREAM_PROXY_ALL=1 routes all allowlisted hosts
+        assert!(should_route_via_upstream_proxy_with_flag("image.tmdb.org", true));
+        assert!(should_route_via_upstream_proxy_with_flag(
+            "v16m-default.akamaicdn.net",
+            true
+        ));
     }
 
     #[test]
@@ -1850,8 +1999,35 @@ https://v16m-default.akamaicdn.net/chunk01.image
 
     #[tokio::test]
     async fn test_resolve_and_validate_host_fails_closed_on_dns_failure() {
+        // Deterministic validation of DNS errors, empty responses, and blocked/sinkhole IPs
+        assert_eq!(
+            validate_resolved_addrs(Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "nxdomain"
+            )))
+            .unwrap_err(),
+            "Failed to resolve host via DNS"
+        );
+        assert_eq!(
+            validate_resolved_addrs(Ok(vec![])).unwrap_err(),
+            "No DNS addresses resolved for host"
+        );
+        assert_eq!(
+            validate_resolved_addrs(Ok(vec![SocketAddr::new(
+                IpAddr::V4(std::net::Ipv4Addr::new(198, 18, 3, 89)),
+                443
+            )]))
+            .unwrap_err(),
+            "Access to internal host is denied"
+        );
+        // Live call must fail closed (either NXDOMAIN or RFC 2544 sinkhole rejection)
         let res = resolve_and_validate_host("nonexistent-domain-xyz-12345.com", 443).await;
-        assert_eq!(res.unwrap_err(), "Failed to resolve host via DNS");
+        let err = res.unwrap_err();
+        assert!(
+            err == "Failed to resolve host via DNS" || err == "Access to internal host is denied",
+            "Expected fail-closed DNS/internal rejection, got: {}",
+            err
+        );
     }
 
     #[test]

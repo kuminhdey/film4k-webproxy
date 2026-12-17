@@ -8,6 +8,7 @@ use regex::Regex;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
@@ -32,10 +33,11 @@ static EXPIRES_REGEX: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 const MAX_CHILD_PLAYLISTS: usize = 32;
-const SUB_PLAYLIST_CONCURRENCY: usize = 4;
+const SUB_PLAYLIST_CONCURRENCY: usize = 6;
 const REFRESH_COOLDOWN_SECS: u64 = 60;
 const MAX_REFRESH_COOLDOWN_KEYS: usize = 2048;
 const MAX_MEMORY_CACHE_ENTRIES: usize = 512;
+const MAX_MEMORY_CACHE_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Deserialize, Default, Clone)]
 pub struct StreamParams {
@@ -164,11 +166,28 @@ pub fn extract_expiration_timestamp(content: &str, stream_url: &str) -> Option<u
     earliest
 }
 
+#[derive(Debug)]
+struct MemoryCacheEntry {
+    content: String,
+    expires_at_epoch: u64,
+    inserted_at: Instant,
+    last_access_seq: AtomicU64,
+    bytes: usize,
+}
+
+#[derive(Debug, Default)]
+struct MemoryPlaylistStore {
+    entries: HashMap<String, MemoryCacheEntry>,
+    total_bytes: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct PlaylistCache {
     base_dir: PathBuf,
-    cache: Arc<RwLock<HashMap<String, (String, Instant)>>>,
+    cache: Arc<RwLock<MemoryPlaylistStore>>,
+    access_counter: Arc<AtomicU64>,
     refresh_cooldowns: Arc<Mutex<HashMap<String, Instant>>>,
+    inflight_crawls: Arc<tokio::sync::Mutex<HashMap<String, Arc<tokio::sync::Notify>>>>,
 }
 
 pub type PlaylistCacheService = PlaylistCache;
@@ -182,38 +201,167 @@ impl Default for PlaylistCache {
     }
 }
 
+fn current_epoch_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn memory_cache_key(
+    slug: &str,
+    ep: Option<i32>,
+    season: Option<i32>,
+    server: Option<usize>,
+    file: &str,
+) -> String {
+    format!(
+        "{}|{}|{}|{}|{}",
+        slug,
+        season.unwrap_or(1),
+        ep.unwrap_or(1),
+        server.unwrap_or(0),
+        file
+    )
+}
+
 impl PlaylistCache {
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {
         Self {
             base_dir: base_dir.into(),
-            cache: Arc::new(RwLock::new(HashMap::new())),
+            cache: Arc::new(RwLock::new(MemoryPlaylistStore::default())),
+            access_counter: Arc::new(AtomicU64::new(1)),
             refresh_cooldowns: Arc::new(Mutex::new(HashMap::new())),
+            inflight_crawls: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         }
     }
 
     pub fn get_memory(&self, key: &str) -> Option<String> {
-        let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
-        guard.get(key).map(|(v, _)| v.clone())
+        self.get_memory_with_expiry(key).map(|(v, _)| v)
+    }
+
+    fn get_memory_with_expiry(&self, key: &str) -> Option<(String, u64)> {
+        let now_epoch = current_epoch_secs();
+        let expired = {
+            let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
+            let entry = guard.entries.get(key)?;
+            if entry.expires_at_epoch <= now_epoch {
+                true
+            } else {
+                let seq = self.access_counter.fetch_add(1, Ordering::Relaxed);
+                entry.last_access_seq.store(seq, Ordering::Relaxed);
+                return Some((entry.content.clone(), entry.expires_at_epoch));
+            }
+        };
+
+        if expired {
+            let mut write_guard = self.cache.write().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = write_guard.entries.get(key) {
+                if entry.expires_at_epoch <= now_epoch {
+                    if let Some(removed) = write_guard.entries.remove(key) {
+                        write_guard.total_bytes =
+                            write_guard.total_bytes.saturating_sub(removed.bytes);
+                    }
+                }
+            }
+        }
+        None
     }
 
     pub fn set_memory(&self, key: String, value: String) {
+        let expires_at_epoch = current_epoch_secs().saturating_add(MAX_CACHE_AGE_SECS);
+        self.set_memory_with_expiry(key, value, expires_at_epoch);
+    }
+
+    pub fn set_memory_with_expiry(&self, key: String, value: String, expires_at_epoch: u64) {
+        let bytes = key.len().saturating_add(value.len());
+        if bytes > MAX_MEMORY_CACHE_BYTES {
+            return;
+        }
+        let now = Instant::now();
+        let now_epoch = current_epoch_secs();
+        if expires_at_epoch <= now_epoch {
+            return;
+        }
+
+        let seq = self.access_counter.fetch_add(1, Ordering::Relaxed);
         let mut guard = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        if !guard.contains_key(&key) && guard.len() >= MAX_MEMORY_CACHE_ENTRIES {
-            if let Some(oldest) = guard
+        if let Some(existing) = guard.entries.remove(&key) {
+            guard.total_bytes = guard.total_bytes.saturating_sub(existing.bytes);
+        }
+
+        while (!guard.entries.is_empty())
+            && (guard.entries.len() >= MAX_MEMORY_CACHE_ENTRIES
+                || guard.total_bytes.saturating_add(bytes) > MAX_MEMORY_CACHE_BYTES)
+        {
+            if let Some(lru_key) = guard
+                .entries
                 .iter()
-                .min_by_key(|(_, (_, ts))| *ts)
+                .min_by_key(|(_, entry)| entry.last_access_seq.load(Ordering::Relaxed))
                 .map(|(k, _)| k.clone())
             {
-                guard.remove(&oldest);
+                if let Some(evicted) = guard.entries.remove(&lru_key) {
+                    guard.total_bytes = guard.total_bytes.saturating_sub(evicted.bytes);
+                }
+            } else {
+                break;
             }
         }
-        guard.insert(key, (value, Instant::now()));
+
+        guard.total_bytes = guard.total_bytes.saturating_add(bytes);
+        guard.entries.insert(
+            key,
+            MemoryCacheEntry {
+                content: value,
+                expires_at_epoch,
+                inserted_at: now,
+                last_access_seq: AtomicU64::new(seq),
+                bytes,
+            },
+        );
+    }
+
+    pub fn clear_memory_slug(&self, slug: &str) {
+        let prefix = format!("{}|", slug);
+        let mut guard = self.cache.write().unwrap_or_else(|e| e.into_inner());
+        let keys_to_remove: Vec<String> = guard
+            .entries
+            .keys()
+            .filter(|k| k.starts_with(&prefix))
+            .cloned()
+            .collect();
+        for k in keys_to_remove {
+            if let Some(removed) = guard.entries.remove(&k) {
+                guard.total_bytes = guard.total_bytes.saturating_sub(removed.bytes);
+            }
+        }
+    }
+
+    pub fn clear_memory_all(&self) {
+        let mut guard = self.cache.write().unwrap_or_else(|e| e.into_inner());
+        guard.entries.clear();
+        guard.total_bytes = 0;
+    }
+
+    pub fn memory_cache_stats(&self) -> (usize, usize) {
+        let guard = self.cache.read().unwrap_or_else(|e| e.into_inner());
+        (guard.entries.len(), guard.total_bytes)
     }
 
     pub fn prune_memory_cache(&self, max_age: Duration) {
         let mut guard = self.cache.write().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        guard.retain(|_, (_, time)| now.duration_since(*time) < max_age);
+        let now_epoch = current_epoch_secs();
+        let mut freed = 0usize;
+        guard.entries.retain(|_, entry| {
+            let keep = entry.expires_at_epoch > now_epoch
+                && now.duration_since(entry.inserted_at) < max_age;
+            if !keep {
+                freed = freed.saturating_add(entry.bytes);
+            }
+            keep
+        });
+        guard.total_bytes = guard.total_bytes.saturating_sub(freed);
     }
 
     fn allow_forced_refresh(&self, refresh_key: &str) -> bool {
@@ -233,12 +381,18 @@ impl PlaylistCache {
         true
     }
 
-    /// Scan `base_dir` on a blocking thread and delete expired playlist cache directories.
+    /// Scan `base_dir` on a blocking thread and delete expired playlist cache directories,
+    /// also evicting their slugs from the in-memory RAM cache.
     pub async fn cleanup_expired_disk_cache(&self) -> usize {
         let base_dir = self.base_dir.clone();
-        tokio::task::spawn_blocking(move || cleanup_expired_dirs_sync(&base_dir))
-            .await
-            .unwrap_or(0)
+        let removed_slugs =
+            tokio::task::spawn_blocking(move || cleanup_expired_dirs_sync(&base_dir))
+                .await
+                .unwrap_or_default();
+        for slug in &removed_slugs {
+            self.clear_memory_slug(slug);
+        }
+        removed_slugs.len()
     }
 
     pub fn start_cleanup_task(&self, db: Database) {
@@ -395,6 +549,7 @@ impl PlaylistCache {
 
     /// Delete all cached playlist directories belonging to `slug` (`{slug}`, `{slug}_ep*`, `{slug}_s*`, `{slug}_srv*`).
     pub async fn clear_slug_all(&self, slug: &str) -> std::io::Result<usize> {
+        self.clear_memory_slug(slug);
         let base_dir = self.base_dir.clone();
         let slug_owned = slug.to_string();
         tokio::task::spawn_blocking(move || {
@@ -414,6 +569,28 @@ impl PlaylistCache {
                 }
             }
             Ok(removed)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    pub async fn clear_all(&self) -> std::io::Result<usize> {
+        self.clear_memory_all();
+        let base_dir = self.base_dir.clone();
+        tokio::task::spawn_blocking(move || -> std::io::Result<usize> {
+            let mut count = 0;
+            if base_dir.exists() {
+                for entry in std::fs::read_dir(&base_dir)?.flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        std::fs::remove_dir_all(&path)?;
+                        count += 1;
+                    } else if path.is_file() {
+                        std::fs::remove_file(&path)?;
+                    }
+                }
+            }
+            Ok(count)
         })
         .await
         .map_err(std::io::Error::other)?
@@ -496,6 +673,20 @@ impl PlaylistCache {
         refresh: bool,
         db: Option<&Database>,
     ) -> Result<String, (StatusCode, String)> {
+        self.get_master_for_season_episode_server_with_source(slug, ep, season, server, refresh, db)
+            .await
+            .map(|(content, _)| content)
+    }
+
+    async fn get_master_for_season_episode_server_with_source(
+        &self,
+        slug: &str,
+        ep: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        refresh: bool,
+        db: Option<&Database>,
+    ) -> Result<(String, &'static str), (StatusCode, String)> {
         let master_file = self.master_path_for_season_ep_server(slug, ep, season, server);
         let slug_dir = self.cache_slug_dir_with_season_server(slug, ep, season, server);
 
@@ -511,36 +702,53 @@ impl PlaylistCache {
             false
         };
 
-        if !effective_refresh && master_file.exists() {
+        let master_mem_key = memory_cache_key(slug, ep, season, server, "master.m3u8");
+        if !effective_refresh {
+            if let Some((cached_master, expires_at_epoch)) =
+                self.get_memory_with_expiry(&master_mem_key)
+            {
+                self.warm_primary_variants_from_master(
+                    slug,
+                    ep,
+                    season,
+                    server,
+                    &cached_master,
+                    expires_at_epoch,
+                );
+                return Ok((cached_master, "ram_hit"));
+            }
+        } else {
+            self.clear_memory_slug(slug);
+        }
+
+        if !effective_refresh && tokio::fs::try_exists(&master_file).await.unwrap_or(false) {
             let meta_path = slug_dir.join(".metadata.json");
             let mut is_expired = false;
+            let mut resolved_expires_at: Option<u64> = None;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
 
-            if meta_path.exists() {
+            if tokio::fs::try_exists(&meta_path).await.unwrap_or(false) {
                 match tokio::fs::read_to_string(&meta_path).await {
                     Ok(meta_str) => match serde_json::from_str::<serde_json::Value>(&meta_str) {
                         Ok(meta_json) => {
-                            let cached_at = meta_json
-                                .get("cached_at")
-                                .and_then(|v| v.as_u64())
-                                .or_else(|| {
-                                    master_file.metadata().ok().and_then(|m| {
-                                        m.modified()
-                                            .ok()
-                                            .and_then(|t| {
-                                                t.duration_since(std::time::UNIX_EPOCH).ok()
-                                            })
-                                            .map(|d| d.as_secs())
-                                    })
-                                })
-                                .unwrap_or(0);
+                            let cached_at = match meta_json.get("cached_at").and_then(|v| v.as_u64()) {
+                                Some(ts) => ts,
+                                None => tokio::fs::metadata(&master_file)
+                                    .await
+                                    .ok()
+                                    .and_then(|m| m.modified().ok())
+                                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0),
+                            };
                             if let Some(exp) = meta_json.get("expires_at").and_then(|v| v.as_u64())
                             {
                                 let bounded_exp =
                                     exp.min(cached_at.saturating_add(MAX_CACHE_AGE_SECS));
+                                resolved_expires_at = Some(bounded_exp);
                                 if now >= bounded_exp.saturating_sub(60) {
                                     is_expired = true;
                                     warn!(
@@ -548,12 +756,16 @@ impl PlaylistCache {
                                         slug
                                     );
                                 }
-                            } else if now >= cached_at.saturating_add(MAX_CACHE_AGE_SECS) {
-                                is_expired = true;
-                                warn!(
-                                    "Cached master playlist for '{:?}' with null expires_at exceeded max TTL (cached_at: {}). Re-fetching...",
-                                    slug, cached_at
-                                );
+                            } else {
+                                let bounded_exp = cached_at.saturating_add(MAX_CACHE_AGE_SECS);
+                                resolved_expires_at = Some(bounded_exp);
+                                if now >= bounded_exp {
+                                    is_expired = true;
+                                    warn!(
+                                        "Cached master playlist for '{:?}' with null expires_at exceeded max TTL (cached_at: {}). Re-fetching...",
+                                        slug, cached_at
+                                    );
+                                }
                             }
                         }
                         Err(err) => {
@@ -596,14 +808,15 @@ impl PlaylistCache {
                 }
 
                 if let Some(exp) = detected_exp {
-                    let cached_at = master_file
-                        .metadata()
+                    let cached_at = tokio::fs::metadata(&master_file)
+                        .await
                         .ok()
                         .and_then(|m| m.modified().ok())
                         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                         .map(|d| d.as_secs())
                         .unwrap_or(0);
                     let bounded_exp = exp.min(cached_at.saturating_add(MAX_CACHE_AGE_SECS));
+                    resolved_expires_at = Some(bounded_exp);
                     if now >= bounded_exp.saturating_sub(60) {
                         is_expired = true;
                         warn!(
@@ -624,7 +837,9 @@ impl PlaylistCache {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_secs())
                             .unwrap_or(0);
-                        if now >= mtime_secs.saturating_add(MAX_CACHE_AGE_SECS) {
+                        let bounded_exp = mtime_secs.saturating_add(MAX_CACHE_AGE_SECS);
+                        resolved_expires_at = Some(bounded_exp);
+                        if now >= bounded_exp {
                             is_expired = true;
                             warn!(
                                 "Legacy cached master playlist for '{:?}' is older than 4h (mtime: {}). Re-fetching...",
@@ -633,7 +848,7 @@ impl PlaylistCache {
                         } else {
                             let meta_json = serde_json::json!({
                                 "cached_at": mtime_secs,
-                                "expires_at": mtime_secs + MAX_CACHE_AGE_SECS,
+                                "expires_at": bounded_exp,
                                 "source_url": ""
                             });
                             let _ = tokio::fs::write(&meta_path, meta_json.to_string()).await;
@@ -645,7 +860,18 @@ impl PlaylistCache {
             if !is_expired {
                 if let Ok(content) = tokio::fs::read_to_string(&master_file).await {
                     if content.trim().starts_with("#EXTM3U") {
-                        return Ok(content);
+                        let ttl_exp = resolved_expires_at
+                            .unwrap_or_else(|| now.saturating_add(MAX_CACHE_AGE_SECS));
+                        self.set_memory_with_expiry(master_mem_key, content.clone(), ttl_exp);
+                        self.warm_primary_variants_from_master(
+                            slug,
+                            ep,
+                            season,
+                            server,
+                            &content,
+                            ttl_exp,
+                        );
+                        return Ok((content, "disk_hit"));
                     }
                 }
             }
@@ -657,6 +883,54 @@ impl PlaylistCache {
 
         self.crawl_and_cache_for_season_episode_server(slug, ep, season, server, db)
             .await
+            .map(|content| (content, "origin_crawl"))
+    }
+
+    /// Pre-warm primary video (`v*.m3u8`), default audio (`a*.m3u8`), and primary subtitle (`s*.m3u8`)
+    /// into RAM asynchronously so immediate `hls.js` requests hit warm memory without disk I/O.
+    pub fn warm_primary_variants_from_master(
+        &self,
+        slug: &str,
+        ep: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        master_content: &str,
+        expires_at_epoch: u64,
+    ) {
+        let targets = extract_primary_variant_filenames(master_content);
+        if targets.is_empty() {
+            return;
+        }
+        let cache = self.clone();
+        let slug_owned = slug.to_string();
+        if tokio::runtime::Handle::try_current().is_err() {
+            return;
+        }
+        tokio::spawn(async move {
+            let mut join_set = tokio::task::JoinSet::new();
+            for filename in targets {
+                let mem_key = memory_cache_key(&slug_owned, ep, season, server, &filename);
+                if cache.get_memory(&mem_key).is_some() {
+                    continue;
+                }
+                let file_path = cache.file_path_for_season_ep_server(
+                    &slug_owned,
+                    ep,
+                    season,
+                    server,
+                    &filename,
+                );
+                let cache_clone = cache.clone();
+                join_set.spawn(async move {
+                    if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
+                        if !content.trim().is_empty() {
+                            cache_clone.set_memory_with_expiry(mem_key, content, expires_at_epoch);
+                        }
+                    }
+                });
+            }
+            while join_set.join_next().await.is_some() {}
+        });
     }
 
     pub async fn get_file(
@@ -701,13 +975,31 @@ impl PlaylistCache {
         file: &str,
         db: Option<&Database>,
     ) -> Result<String, (StatusCode, String)> {
+        self.get_file_for_season_episode_server_with_source(slug, ep, season, server, file, db)
+            .await
+            .map(|(content, _)| content)
+    }
+
+    async fn get_file_for_season_episode_server_with_source(
+        &self,
+        slug: &str,
+        ep: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        file: &str,
+        db: Option<&Database>,
+    ) -> Result<(String, &'static str), (StatusCode, String)> {
+        let file_mem_key = memory_cache_key(slug, ep, season, server, file);
+        if let Some(cached) = self.get_memory(&file_mem_key) {
+            return Ok((cached, "ram_hit"));
+        }
+
         let file_path = self.file_path_for_season_ep_server(slug, ep, season, server, file);
 
-        if file_path.exists() {
-            if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
-                if !content.trim().is_empty() {
-                    return Ok(content);
-                }
+        if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
+            if !content.trim().is_empty() {
+                self.set_memory(file_mem_key, content.clone());
+                return Ok((content, "disk_hit"));
             }
         }
 
@@ -715,17 +1007,16 @@ impl PlaylistCache {
             .cache_slug_dir_with_season_server(slug, ep, season, server)
             .join("sub")
             .join(file);
-        if sub_file.exists() {
-            if let Ok(content) = tokio::fs::read_to_string(&sub_file).await {
-                if !content.trim().is_empty() {
-                    return Ok(content);
-                }
+        if let Ok(content) = tokio::fs::read_to_string(&sub_file).await {
+            if !content.trim().is_empty() {
+                self.set_memory(file_mem_key, content.clone());
+                return Ok((content, "disk_hit"));
             }
         }
 
         if file.ends_with(".vtt") {
             return self
-                .get_sub_for_season_episode_server_with_db(slug, ep, season, server, file, db)
+                .get_sub_for_season_episode_server_with_source(slug, ep, season, server, file, db)
                 .await;
         }
 
@@ -737,10 +1028,13 @@ impl PlaylistCache {
             .crawl_and_cache_for_season_episode_server(slug, ep, season, server, db)
             .await;
 
-        if file_path.exists() {
-            if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
-                return Ok(content);
-            }
+        if let Some(cached) = self.get_memory(&file_mem_key) {
+            return Ok((cached, "origin_crawl"));
+        }
+
+        if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
+            self.set_memory(file_mem_key, content.clone());
+            return Ok((content, "origin_crawl"));
         }
 
         Err((
@@ -790,11 +1084,30 @@ impl PlaylistCache {
         file: &str,
         db: Option<&Database>,
     ) -> Result<String, (StatusCode, String)> {
+        self.get_sub_for_season_episode_server_with_source(slug, ep, season, server, file, db)
+            .await
+            .map(|(content, _)| content)
+    }
+
+    async fn get_sub_for_season_episode_server_with_source(
+        &self,
+        slug: &str,
+        ep: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        file: &str,
+        db: Option<&Database>,
+    ) -> Result<(String, &'static str), (StatusCode, String)> {
         if !is_safe_filename(file) {
             return Err((
                 StatusCode::BAD_REQUEST,
                 "Invalid subtitle filename".to_string(),
             ));
+        }
+
+        let sub_mem_key = memory_cache_key(slug, ep, season, server, &format!("sub/{}", file));
+        if let Some(cached) = self.get_memory(&sub_mem_key) {
+            return Ok((cached, "ram_hit"));
         }
 
         let slug_dir = self.cache_slug_dir_with_season_server(slug, ep, season, server);
@@ -803,18 +1116,16 @@ impl PlaylistCache {
         let direct_file = slug_dir.join(file);
 
         // 1. Serve immediately if already cached on disk
-        if sub_file.exists() {
-            if let Ok(content) = tokio::fs::read_to_string(&sub_file).await {
-                if !content.trim().is_empty() {
-                    return Ok(content);
-                }
+        if let Ok(content) = tokio::fs::read_to_string(&sub_file).await {
+            if !content.trim().is_empty() {
+                self.set_memory(sub_mem_key, content.clone());
+                return Ok((content, "disk_hit"));
             }
         }
-        if direct_file.exists() {
-            if let Ok(content) = tokio::fs::read_to_string(&direct_file).await {
-                if !content.trim().is_empty() {
-                    return Ok(content);
-                }
+        if let Ok(content) = tokio::fs::read_to_string(&direct_file).await {
+            if !content.trim().is_empty() {
+                self.set_memory(sub_mem_key, content.clone());
+                return Ok((content, "disk_hit"));
             }
         }
 
@@ -903,19 +1214,20 @@ impl PlaylistCache {
                     .map_err(|_| (StatusCode::BAD_GATEWAY, "Invalid UTF-8 subtitle".to_string()))
             })?;
 
-        // 4. Cache to disk
+        // 4. Cache to disk and memory
         if let Err(e) = tokio::fs::create_dir_all(&sub_dir).await {
             warn!("Failed to create sub directory {:?}: {}", sub_dir, e);
         }
         if let Err(e) = tokio::fs::write(&sub_file, &content).await {
             warn!("Failed to cache subtitle file {:?}: {}", sub_file, e);
         }
+        self.set_memory(sub_mem_key, content.clone());
 
         info!(
             "Fetched and cached subtitle '{}' for slug '{}' (ep: {:?}, season: {:?}, server: {:?})",
             file, slug, ep, season, server
         );
-        Ok(content)
+        Ok((content, "origin_fetch"))
     }
 
     pub async fn crawl_and_cache(
@@ -949,6 +1261,56 @@ impl PlaylistCache {
     }
 
     pub async fn crawl_and_cache_for_season_episode_server(
+        &self,
+        slug: &str,
+        ep_num: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        db: Option<&Database>,
+    ) -> Result<String, (StatusCode, String)> {
+        let crawl_key = memory_cache_key(slug, ep_num, season, server, "master.m3u8");
+        loop {
+            let maybe_waiter = {
+                let mut map = self.inflight_crawls.lock().await;
+                if let Some(notify) = map.get(&crawl_key) {
+                    Some(notify.clone())
+                } else {
+                    map.insert(crawl_key.clone(), Arc::new(tokio::sync::Notify::new()));
+                    None
+                }
+            };
+
+            if let Some(notify) = maybe_waiter {
+                notify.notified().await;
+                if let Some(cached) = self.get_memory(&crawl_key) {
+                    return Ok(cached);
+                }
+                let master_path = self.master_path_for_season_ep_server(slug, ep_num, season, server);
+                if let Ok(content) = tokio::fs::read_to_string(&master_path).await {
+                    if content.trim().starts_with("#EXTM3U") {
+                        return Ok(content);
+                    }
+                }
+                continue;
+            }
+            break;
+        }
+
+        let res = self
+            .crawl_and_cache_for_season_episode_server_inner(slug, ep_num, season, server, db)
+            .await;
+
+        let notify = {
+            let mut map = self.inflight_crawls.lock().await;
+            map.remove(&crawl_key)
+        };
+        if let Some(n) = notify {
+            n.notify_waiters();
+        }
+        res
+    }
+
+    async fn crawl_and_cache_for_season_episode_server_inner(
         &self,
         slug: &str,
         ep_num: Option<i32>,
@@ -1188,6 +1550,7 @@ impl PlaylistCache {
             }
             let file_dest = slug_dir.join(&filename);
             let sem = sub_sem.clone();
+            let fname_clone = filename.clone();
             join_set.spawn(async move {
                 let _permit = sem.acquire_owned().await.ok()?;
                 let parsed_sub = is_valid_remote_url(&sub_url).ok()?;
@@ -1217,20 +1580,24 @@ impl PlaylistCache {
                 };
                 let processed =
                     process_sub_playlist_for_season_server(&sub_body, &final_sub_url, season, server);
-                tokio::fs::write(&file_dest, processed).await.ok()?;
-                Some(sub_exp)
+                tokio::fs::write(&file_dest, &processed).await.ok()?;
+                Some((sub_exp, fname_clone, processed))
             });
         }
 
         let mut all_subs_ok = true;
+        let mut fetched_subs: Vec<(String, String)> = Vec::new();
         while let Some(res) = join_set.join_next().await {
             match res {
-                Ok(Some(Some(exp))) => {
+                Ok(Some((Some(exp), fname, processed))) => {
                     if expires_at.is_none() || expires_at > Some(exp) {
                         expires_at = Some(exp);
                     }
+                    fetched_subs.push((fname, processed));
                 }
-                Ok(Some(None)) => {}
+                Ok(Some((None, fname, processed))) => {
+                    fetched_subs.push((fname, processed));
+                }
                 _ => all_subs_ok = false,
             }
         }
@@ -1241,11 +1608,10 @@ impl PlaylistCache {
             ));
         }
 
-        expires_at = Some(
-            expires_at
-                .unwrap_or(now.saturating_add(MAX_CACHE_AGE_SECS))
-                .min(now.saturating_add(MAX_CACHE_AGE_SECS)),
-        );
+        let bounded_expires_at = expires_at
+            .unwrap_or(now.saturating_add(MAX_CACHE_AGE_SECS))
+            .min(now.saturating_add(MAX_CACHE_AGE_SECS));
+        expires_at = Some(bounded_expires_at);
         let meta_json = serde_json::json!({
             "cached_at": now,
             "expires_at": expires_at,
@@ -1263,6 +1629,19 @@ impl PlaylistCache {
                     "Failed to store master playlist".to_string(),
                 )
             })?;
+
+        self.set_memory_with_expiry(
+            memory_cache_key(slug, ep_num, season, server, "master.m3u8"),
+            rewritten_master.clone(),
+            bounded_expires_at,
+        );
+        for (fname, processed) in fetched_subs {
+            self.set_memory_with_expiry(
+                memory_cache_key(slug, ep_num, season, server, &fname),
+                processed,
+                bounded_expires_at,
+            );
+        }
 
         info!(
             "Cached all playlists for slug '{}' (ep: {:?}, season: {:?}, server: {:?}) to {:?}",
@@ -1310,9 +1689,9 @@ fn match_movie_episode(
     }
 }
 
-fn cleanup_expired_dirs_sync(base_dir: &Path) -> usize {
+fn cleanup_expired_dirs_sync(base_dir: &Path) -> Vec<String> {
     if !base_dir.exists() {
-        return 0;
+        return Vec::new();
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1320,10 +1699,10 @@ fn cleanup_expired_dirs_sync(base_dir: &Path) -> usize {
         .unwrap_or(0);
 
     let Ok(entries) = std::fs::read_dir(base_dir) else {
-        return 0;
+        return Vec::new();
     };
 
-    let mut removed = 0usize;
+    let mut removed_slugs = Vec::new();
     for entry in entries.flatten() {
         let dir_path = entry.path();
         if !dir_path.is_dir() {
@@ -1364,10 +1743,12 @@ fn cleanup_expired_dirs_sync(base_dir: &Path) -> usize {
         };
 
         if is_expired && std::fs::remove_dir_all(&dir_path).is_ok() {
-            removed += 1;
+            let dir_name = entry.file_name();
+            let slug = extract_base_slug_from_cache_dir(&dir_name.to_string_lossy()).to_string();
+            removed_slugs.push(slug);
         }
     }
-    removed
+    removed_slugs
 }
 
 pub fn parse_master_and_extract_subs(
@@ -1478,6 +1859,64 @@ pub fn parse_master_and_extract_subs_for_season_server(
     }
 
     (lines.join("\n"), deduped)
+}
+
+/// Extract primary video variant (`v*.m3u8`), default audio track (`a*.m3u8`),
+/// and primary subtitle playlist (`s*.m3u8`) filenames from a local master playlist.
+fn extract_primary_variant_filenames(master_content: &str) -> Vec<String> {
+    let mut primary_video: Option<String> = None;
+    let mut default_audio: Option<String> = None;
+    let mut fallback_audio: Option<String> = None;
+    let mut first_sub: Option<String> = None;
+    let mut is_stream_inf = false;
+
+    for line in master_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("#EXT-X-STREAM-INF:") {
+            is_stream_inf = true;
+            continue;
+        }
+        if is_stream_inf && !trimmed.starts_with('#') {
+            is_stream_inf = false;
+            if primary_video.is_none() {
+                let fname = extract_filename(trimmed);
+                if is_safe_filename(&fname) && fname.ends_with(".m3u8") {
+                    primary_video = Some(fname);
+                }
+            }
+            continue;
+        }
+        if trimmed.starts_with("#EXT-X-MEDIA:") && trimmed.contains("URI=\"") {
+            if let Some(caps) = URI_REGEX.captures(trimmed) {
+                let fname = extract_filename(&caps[1]);
+                if is_safe_filename(&fname) && fname.ends_with(".m3u8") {
+                    if trimmed.contains("TYPE=AUDIO") {
+                        if trimmed.contains("DEFAULT=YES") && default_audio.is_none() {
+                            default_audio = Some(fname);
+                        } else if fallback_audio.is_none() {
+                            fallback_audio = Some(fname);
+                        }
+                    } else if trimmed.contains("TYPE=SUBTITLES") && first_sub.is_none() {
+                        first_sub = Some(fname);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut targets = Vec::new();
+    for item in [primary_video, default_audio.or(fallback_audio), first_sub]
+        .into_iter()
+        .flatten()
+    {
+        if !targets.contains(&item) {
+            targets.push(item);
+        }
+    }
+    targets
 }
 
 pub fn process_sub_playlist(content: &str, sub_url: &Url) -> String {
@@ -1626,9 +2065,10 @@ pub async fn handle_stream_master(
         return (StatusCode::BAD_REQUEST, "Invalid slug parameter").into_response();
     }
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_master_for_season_episode_server(
+        .get_master_for_season_episode_server_with_source(
             &slug,
             params.ep,
             params.season,
@@ -1638,9 +2078,15 @@ pub async fn handle_stream_master(
         )
         .await
     {
-        Ok(content) => {
+        Ok((content, cache_desc)) => {
             let adjusted = append_ep_query_to_relative_playlist(&content, params.ep);
-            create_playlist_response(adjusted, "application/vnd.apple.mpegurl; charset=utf-8")
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(
+                adjusted,
+                "application/vnd.apple.mpegurl; charset=utf-8",
+                cache_desc,
+                dur_ms,
+            )
         }
         Err((code, msg)) => (code, msg).into_response(),
     }
@@ -1655,9 +2101,10 @@ pub async fn handle_stream_master_ep(
         return (StatusCode::BAD_REQUEST, "Invalid slug or episode parameter").into_response();
     }
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_master_for_season_episode_server(
+        .get_master_for_season_episode_server_with_source(
             &slug,
             Some(ep),
             params.season,
@@ -1667,8 +2114,14 @@ pub async fn handle_stream_master_ep(
         )
         .await
     {
-        Ok(content) => {
-            create_playlist_response(content, "application/vnd.apple.mpegurl; charset=utf-8")
+        Ok((content, cache_desc)) => {
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(
+                content,
+                "application/vnd.apple.mpegurl; charset=utf-8",
+                cache_desc,
+                dur_ms,
+            )
         }
         Err((code, msg)) => (code, msg).into_response(),
     }
@@ -1695,9 +2148,10 @@ pub async fn handle_stream_file(
         "application/octet-stream"
     };
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_file_for_season_episode_server(
+        .get_file_for_season_episode_server_with_source(
             &slug,
             params.ep,
             params.season,
@@ -1707,13 +2161,14 @@ pub async fn handle_stream_file(
         )
         .await
     {
-        Ok(content) => {
+        Ok((content, cache_desc)) => {
             let body = if file.ends_with(".m3u8") {
                 append_ep_query_to_relative_playlist(&content, params.ep)
             } else {
                 content
             };
-            create_playlist_response(body, content_type)
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(body, content_type, cache_desc, dur_ms)
         }
         Err((code, msg)) => (code, msg).into_response(),
     }
@@ -1744,9 +2199,10 @@ pub async fn handle_stream_file_ep(
         "application/octet-stream"
     };
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_file_for_season_episode_server(
+        .get_file_for_season_episode_server_with_source(
             &slug,
             Some(ep),
             params.season,
@@ -1756,7 +2212,10 @@ pub async fn handle_stream_file_ep(
         )
         .await
     {
-        Ok(content) => create_playlist_response(content, content_type),
+        Ok((content, cache_desc)) => {
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(content, content_type, cache_desc, dur_ms)
+        }
         Err((code, msg)) => (code, msg).into_response(),
     }
 }
@@ -1770,9 +2229,10 @@ pub async fn handle_stream_sub(
         return (StatusCode::BAD_REQUEST, "Invalid slug or file parameter").into_response();
     }
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_sub_for_season_episode_server_with_db(
+        .get_sub_for_season_episode_server_with_source(
             &slug,
             params.ep,
             params.season,
@@ -1782,7 +2242,15 @@ pub async fn handle_stream_sub(
         )
         .await
     {
-        Ok(content) => create_playlist_response(content, "text/vtt; charset=utf-8"),
+        Ok((content, cache_desc)) => {
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(
+                content,
+                "text/vtt; charset=utf-8",
+                cache_desc,
+                dur_ms,
+            )
+        }
         Err((code, msg)) => (code, msg).into_response(),
     }
 }
@@ -1800,9 +2268,10 @@ pub async fn handle_stream_sub_ep(
             .into_response();
     }
 
+    let start = Instant::now();
     match state
         .playlist_cache
-        .get_sub_for_season_episode_server_with_db(
+        .get_sub_for_season_episode_server_with_source(
             &slug,
             Some(ep),
             params.season,
@@ -1812,7 +2281,15 @@ pub async fn handle_stream_sub_ep(
         )
         .await
     {
-        Ok(content) => create_playlist_response(content, "text/vtt; charset=utf-8"),
+        Ok((content, cache_desc)) => {
+            let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+            create_playlist_response_with_timing(
+                content,
+                "text/vtt; charset=utf-8",
+                cache_desc,
+                dur_ms,
+            )
+        }
         Err((code, msg)) => (code, msg).into_response(),
     }
 }
@@ -1841,6 +2318,21 @@ pub fn create_playlist_response(content: String, content_type: &'static str) -> 
         HeaderValue::from_static("no-cache, no-store, must-revalidate"),
     );
     add_security_headers(headers_mut);
+    resp
+}
+
+pub fn create_playlist_response_with_timing(
+    content: String,
+    content_type: &'static str,
+    cache_desc: &str,
+    dur_ms: f64,
+) -> Response {
+    let mut resp = create_playlist_response(content, content_type);
+    let timing = format!("cache;desc=\"{}\";dur={:.2}", cache_desc, dur_ms);
+    if let Ok(hv) = HeaderValue::from_str(&timing) {
+        resp.headers_mut()
+            .insert(header::HeaderName::from_static("server-timing"), hv);
+    }
     resp
 }
 
@@ -2202,6 +2694,8 @@ vietnamese_sub.vtt
         tokio::fs::write(&meta_path, expired_meta.to_string())
             .await
             .unwrap();
+        // Simulate cold RAM read after on-disk metadata expiry
+        cache.clear_memory_slug(slug);
 
         let expired_res = cache.get_master(slug, false, None).await;
         assert!(expired_res.is_err());
@@ -2290,6 +2784,62 @@ relative_789.vtt
                 .cache_slug_dir_with_season_server("missing-slug", Some(5), Some(2), Some(3))
                 .exists()
         );
+
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
+
+    #[tokio::test]
+    async fn test_ram_playlist_cache_prewarm_and_invalidation() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "test_ram_cache_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let cache = PlaylistCache::new(&temp_dir);
+        let slug = "ram-test-movie";
+        let slug_dir = cache.cache_slug_dir(slug, None);
+        tokio::fs::create_dir_all(&slug_dir).await.unwrap();
+
+        let master = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"EN\",DEFAULT=YES,URI=\"a0.m3u8\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"sub\",NAME=\"VI\",URI=\"s0.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=8000000\nv0.m3u8\n";
+        let v0 = "#EXTM3U\n#EXTINF:6.0,\nhttps://cdn.tiktokcdn.com/seg1.image\n";
+        let a0 = "#EXTM3U\n#EXTINF:6.0,\nhttps://cdn.tiktokcdn.com/aud1.image\n";
+        let s0 = "#EXTM3U\n#EXTINF:6.0,\nsub/vi.vtt\n";
+
+        tokio::fs::write(slug_dir.join("master.m3u8"), master).await.unwrap();
+        tokio::fs::write(slug_dir.join("v0.m3u8"), v0).await.unwrap();
+        tokio::fs::write(slug_dir.join("a0.m3u8"), a0).await.unwrap();
+        tokio::fs::write(slug_dir.join("s0.m3u8"), s0).await.unwrap();
+
+        let res = cache.get_master(slug, false, None).await.unwrap();
+        assert_eq!(res, master);
+
+        // Give spawned pre-warm task a short window to populate primary v0/a0/s0 into RAM
+        for _ in 0..20 {
+            if cache
+                .get_memory(&memory_cache_key(slug, None, None, None, "v0.m3u8"))
+                .is_some()
+                && cache
+                    .get_memory(&memory_cache_key(slug, None, None, None, "a0.m3u8"))
+                    .is_some()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        // Delete disk files to prove subsequent master + sub-playlist hits serve directly from RAM
+        tokio::fs::remove_dir_all(&slug_dir).await.unwrap();
+
+        assert_eq!(cache.get_master(slug, false, None).await.unwrap(), master);
+        assert_eq!(cache.get_file(slug, "v0.m3u8", None).await.unwrap(), v0);
+        assert_eq!(cache.get_file(slug, "a0.m3u8", None).await.unwrap(), a0);
+
+        // Invalidation clears RAM too
+        cache.clear_slug_all(slug).await.unwrap();
+        assert_eq!(cache.memory_cache_stats().0, 0);
+        assert!(cache.get_file(slug, "v0.m3u8", None).await.is_err());
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }

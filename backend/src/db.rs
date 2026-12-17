@@ -152,7 +152,9 @@ impl Database {
             }
         }
         let conn = Connection::open(p)?;
-        conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;")?;
+        conn.execute_batch(
+            "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 134217728;",
+        )?;
         let mut db = Self {
             conn: Arc::new(Mutex::new(conn)),
             readers: Arc::new(Vec::new()),
@@ -164,7 +166,7 @@ impl Database {
         for _ in 0..4 {
             let reader = Connection::open(p)?;
             reader.execute_batch(
-                "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA query_only = ON;",
+                "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA query_only = ON; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 134217728;",
             )?;
             readers.push(Mutex::new(reader));
         }
@@ -174,7 +176,9 @@ impl Database {
 
     pub fn new_in_memory() -> anyhow::Result<Self> {
         let conn = Connection::open_in_memory()?;
-        conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;")?;
+        conn.execute_batch(
+            "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY;",
+        )?;
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
             readers: Arc::new(Vec::new()),
@@ -425,6 +429,24 @@ impl Database {
             info!("Applied schema migration 5: admin_task_logs");
         }
 
+        if !applied_versions.contains(&6) {
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            tx.execute_batch(
+                r#"
+                CREATE INDEX IF NOT EXISTS idx_movies_type_year_score ON movies(movie_type, year DESC, score DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_movies_year_score ON movies(year DESC, score DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_movies_updated_at ON movies(updated_at DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_episodes_movie_season_ep ON episodes(movie_slug, season ASC, episode ASC);
+                "#,
+            )?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, name) VALUES (6, 'perf_composite_indexes')",
+                [],
+            )?;
+            tx.commit()?;
+            info!("Applied schema migration 6: perf_composite_indexes");
+        }
+
         Ok(())
     }
 
@@ -491,7 +513,7 @@ impl Database {
     pub fn check_health(&self) -> anyhow::Result<(i64, bool)> {
         let conn = self.read_conn();
         let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM schema_migrations WHERE version IN (1, 2, 3, 4, 5)",
+            "SELECT COUNT(*) FROM schema_migrations WHERE version IN (1, 2, 3, 4, 5, 6)",
             [],
             |r| r.get(0),
         )?;
@@ -506,7 +528,7 @@ impl Database {
         ] {
             conn.prepare(&format!("SELECT 1 FROM {table} LIMIT 0"))?;
         }
-        Ok((count, ping == 1 && count == 5))
+        Ok((count, ping == 1 && count == 6))
     }
 
     pub fn insert_admin_log(&self, level: &str, message: &str) -> anyhow::Result<()> {
@@ -723,6 +745,44 @@ impl Database {
         }
 
         Self::upsert_movie_conn(&tx, movie)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Upsert a batch of movies inside a single atomic IMMEDIATE transaction under the active crawler fence.
+    pub fn upsert_movies_batch_with_fence(
+        &self,
+        movies: &[Movie],
+        owner_id: &str,
+        fence_token: i64,
+    ) -> anyhow::Result<()> {
+        if movies.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.write_conn();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+
+        let valid: bool = match tx.query_row(
+            "SELECT 1 FROM crawler_leases WHERE name = 'crawler_main' AND owner_id = ?1 AND fence_token = ?2 AND expires_at >= ?3",
+            params![owner_id, fence_token, now],
+            |_| Ok(true),
+        ) {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => false,
+            Err(e) => return Err(e.into()),
+        };
+
+        if !valid {
+            anyhow::bail!("Crawler lease fence token expired or superseded during batch transaction");
+        }
+
+        for movie in movies {
+            Self::upsert_movie_conn(&tx, movie)?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -1164,6 +1224,31 @@ impl Database {
         &self,
         query: &MoviesQuery,
     ) -> anyhow::Result<(Vec<MovieSummary>, i64)> {
+        self.get_movies_filtered_inner(query, true)
+    }
+
+    pub fn get_movies_list_only(
+        &self,
+        genre: Option<&str>,
+        movie_type: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> anyhow::Result<(Vec<MovieSummary>, i64)> {
+        let q = MoviesQuery {
+            genre: genre.map(ToString::to_string),
+            movie_type: movie_type.map(ToString::to_string),
+            limit: Some(limit as usize),
+            offset: Some(offset as usize),
+            ..Default::default()
+        };
+        self.get_movies_filtered_inner(&q, false)
+    }
+
+    fn get_movies_filtered_inner(
+        &self,
+        query: &MoviesQuery,
+        include_total: bool,
+    ) -> anyhow::Result<(Vec<MovieSummary>, i64)> {
         let conn = self.read_conn();
 
         let mut where_clauses = Vec::new();
@@ -1308,13 +1393,13 @@ impl Database {
 
         let order_clause = match query.sort.as_deref().unwrap_or("default") {
             "latest" => "ORDER BY updated_at DESC, id DESC",
-            "score" => "ORDER BY score DESC NULLS LAST, id DESC",
-            "views" => "ORDER BY views DESC, score DESC NULLS LAST, id DESC",
-            "year" | "year_desc" => "ORDER BY year DESC NULLS LAST, score DESC NULLS LAST, id DESC",
+            "score" => "ORDER BY score DESC, id DESC",
+            "views" => "ORDER BY views DESC, score DESC, id DESC",
+            "year" | "year_desc" => "ORDER BY year DESC, score DESC, id DESC",
             "name_asc" => {
                 "ORDER BY COALESCE(NULLIF(title_vi,''), NULLIF(title_en,''), slug) COLLATE NOCASE ASC, id DESC"
             }
-            _ => "ORDER BY year DESC NULLS LAST, score DESC NULLS LAST, id DESC",
+            _ => "ORDER BY year DESC, score DESC, id DESC",
         };
 
         let limit = query.limit.unwrap_or(24).clamp(1, 100) as i64;
@@ -1332,11 +1417,15 @@ impl Database {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        let count_sql = format!("SELECT COUNT(*) FROM movies {}", where_sql);
-        let mut count_stmt = conn.prepare(&count_sql)?;
-        let param_refs: Vec<&dyn rusqlite::ToSql> =
-            query_params.iter().map(|p| p.as_ref()).collect();
-        let total: i64 = count_stmt.query_row(param_refs.as_slice(), |r| r.get(0))?;
+        let total: i64 = if include_total {
+            let count_sql = format!("SELECT COUNT(*) FROM movies {}", where_sql);
+            let mut count_stmt = conn.prepare_cached(&count_sql)?;
+            let param_refs: Vec<&dyn rusqlite::ToSql> =
+                query_params.iter().map(|p| p.as_ref()).collect();
+            count_stmt.query_row(param_refs.as_slice(), |r| r.get(0))?
+        } else {
+            0
+        };
 
         let query_sql = format!(
             r#"
@@ -1349,7 +1438,7 @@ impl Database {
             where_sql, order_clause
         );
 
-        let mut stmt = conn.prepare(&query_sql)?;
+        let mut stmt = conn.prepare_cached(&query_sql)?;
         let mut full_params = query_params;
         full_params.push(Box::new(limit));
         full_params.push(Box::new(offset));
@@ -1894,24 +1983,14 @@ impl Database {
 
     pub fn get_stats(&self) -> anyhow::Result<(i64, i64, i64)> {
         let conn = self.read_conn();
-        let total: i64 = conn
-            .query_row("SELECT COUNT(*) FROM movies", [], |r| r.get(0))
-            .unwrap_or(0);
-        let movies: i64 = conn
+        let tuple = conn
             .query_row(
-                "SELECT COUNT(*) FROM movies WHERE movie_type = 'movie'",
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN movie_type = 'movie' THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN movie_type = 'tv' THEN 1 ELSE 0 END), 0) FROM movies",
                 [],
-                |r| r.get(0),
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
             )
-            .unwrap_or(0);
-        let series: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM movies WHERE movie_type = 'tv'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        Ok((total, movies, series))
+            .unwrap_or((0, 0, 0));
+        Ok(tuple)
     }
 
     pub fn get_detail_movie_count(&self) -> anyhow::Result<i64> {
@@ -2040,10 +2119,10 @@ impl Database {
 
     pub fn generate_fallback_home(&self) -> anyhow::Result<HomeResponse> {
         let (mut all_movies, total) = self.get_movies(None, None, None, 24, 0)?;
-        let (top_movies, _) = self.get_movies(None, None, None, 10, 0)?;
-        let (new_series, _) = self.get_movies(None, None, Some("tv"), 12, 0)?;
-        let (new_movies, _) = self.get_movies(None, None, Some("movie"), 12, 0)?;
-        if let Ok((anime_movies, _)) = self.get_movies(None, Some("Hoạt Hình"), None, 12, 0) {
+        let top_movies: Vec<MovieSummary> = all_movies.iter().take(10).cloned().collect();
+        let (new_series, _) = self.get_movies_list_only(None, Some("tv"), 12, 0)?;
+        let (new_movies, _) = self.get_movies_list_only(None, Some("movie"), 12, 0)?;
+        if let Ok((anime_movies, _)) = self.get_movies_list_only(Some("Hoạt Hình"), None, 12, 0) {
             for m in anime_movies {
                 if !all_movies.iter().any(|existing| existing.slug == m.slug) {
                     all_movies.push(m);
@@ -2326,12 +2405,13 @@ mod tests {
             .filter_map(Result::ok)
             .collect();
 
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 6);
         assert_eq!(rows[0], (1, "base_schema".to_string()));
         assert_eq!(rows[1], (2, "extra_json_columns".to_string()));
         assert_eq!(rows[2], (3, "playlist_cache_and_index_cleanup".to_string()));
         assert_eq!(rows[3], (4, "crawler_leases".to_string()));
         assert_eq!(rows[4], (5, "admin_task_logs".to_string()));
+        assert_eq!(rows[5], (6, "perf_composite_indexes".to_string()));
 
         let movie_cols = Database::get_column_names(&conn, "movies").unwrap();
         assert!(movie_cols.contains(&"servers_json".to_string()));
@@ -2343,6 +2423,54 @@ mod tests {
         assert!(ep_cols.contains(&"servers_json".to_string()));
         assert!(ep_cols.contains(&"subtitles_json".to_string()));
         assert!(ep_cols.contains(&"audio_tracks_json".to_string()));
+
+        // Verify v6 composite indexes exist and are chosen by SQLite query planner
+        let mut idx_stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
+            .unwrap();
+        let indexes: Vec<String> = idx_stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        for expected in [
+            "idx_movies_type_year_score",
+            "idx_movies_year_score",
+            "idx_movies_updated_at",
+            "idx_episodes_movie_season_ep",
+        ] {
+            assert!(
+                indexes.iter().any(|name| name == expected),
+                "Missing expected index: {}",
+                expected
+            );
+        }
+
+        let plan_type: String = conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT id, slug FROM movies WHERE movie_type = 'tv' ORDER BY year DESC, score DESC, id DESC LIMIT 12",
+                [],
+                |row| row.get(3),
+            )
+            .unwrap();
+        assert!(
+            plan_type.contains("idx_movies_type_year_score"),
+            "Expected idx_movies_type_year_score in query plan, got: {}",
+            plan_type
+        );
+
+        let plan_ep: String = conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT id FROM episodes WHERE movie_slug = 'friends' ORDER BY season ASC, episode ASC",
+                [],
+                |row| row.get(3),
+            )
+            .unwrap();
+        assert!(
+            plan_ep.contains("idx_episodes_movie_season_ep"),
+            "Expected idx_episodes_movie_season_ep in query plan, got: {}",
+            plan_ep
+        );
     }
 
     #[test]
