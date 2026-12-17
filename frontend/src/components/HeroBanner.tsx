@@ -156,7 +156,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col justify-end pb-20 sm:pb-16 pt-24 z-10">
+      <div className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col justify-end pb-36 sm:pb-16 pt-24 z-10">
         <div
           key={current.slug}
           className="max-w-2xl space-y-3 sm:space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300"
@@ -233,9 +233,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         </div>
       </div>
 
-      {/* Navigation Controls, Pause Toggle & Accessible Touch-Target Slide Dots */}
+      {/* Navigation Controls, Pause Toggle & Accessible Touch-Target Slide Dots (`WEB-04`: clear of MobileBottomNav) */}
       {movies.length > 1 && (
-        <div className="absolute right-4 sm:right-6 bottom-3 sm:bottom-6 z-20 flex items-center gap-1.5">
+        <div className="absolute right-4 sm:right-6 bottom-20 sm:bottom-6 z-20 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setIsPaused((prev) => !prev)}

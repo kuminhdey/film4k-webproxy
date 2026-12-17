@@ -94,6 +94,7 @@
                 if (srvNum > 0) m3u8Path += '?server=' + srvNum;
               } else {
                 var seMatch = epSlug.match(/^s(\d+)[-_]?(?:e|tap|ep)[-_]?(\d+)$/i);
+                var plainEpMatch = !seMatch && epSlug.match(/^(?:tap|ep|e)[-_]?(\d+)$/i);
                 if (seMatch) {
                   var sNum = parseInt(seMatch[1], 10);
                   var eNum = parseInt(seMatch[2], 10);
@@ -102,6 +103,11 @@
                   if (srvNum > 0) mParams.set('server', String(srvNum));
                   var mQs = mParams.toString();
                   m3u8Path = '/api/stream/' + encodeURIComponent(slug) + (eNum > 1 || sNum > 1 ? '/ep/' + eNum : '') + '/master.m3u8' + (mQs ? '?' + mQs : '');
+                } else if (plainEpMatch) {
+                  var pNum = parseInt(plainEpMatch[1], 10);
+                  if (pNum > 0) {
+                    m3u8Path = '/api/stream/' + encodeURIComponent(slug) + (pNum > 1 ? '/ep/' + pNum : '') + '/master.m3u8' + (srvNum > 0 ? '?server=' + srvNum : '');
+                  }
                 }
               }
               if (m3u8Path) {

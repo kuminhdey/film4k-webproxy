@@ -77,7 +77,7 @@ function parseRoute(): RouteState {
     return { view: 'admin' };
   }
 
-  if (path === '/yeu-thich') {
+  if (path === '/yeu-thich' || path === '/danh-sach-cua-toi') {
     return { view: 'favorites' };
   }
   if (path === '/lich-su') {
@@ -143,6 +143,29 @@ function buildFiltersFromRoute(r: RouteState): FilterOptions {
     keyword: r.view === 'search' ? r.keyword : undefined,
     sort: 'latest',
   };
+}
+
+// Matched WatchPage geometry fallback (`WEB-03`: eliminates Suspense -> WatchPage CLS shift)
+function WatchPageLoadingFallback() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+        <div className="h-4 w-44 rounded bg-[#071307]" />
+      </div>
+      <div className="w-full">
+        <div className="min-h-[96px] sm:min-h-[52px] rounded-none sm:rounded-t-2xl bg-[#09150a] border-y sm:border sm:border-b-0 border-lime-500/25" />
+        <div className="aspect-video w-full rounded-none sm:rounded-b-2xl bg-black border-x-0 sm:border border-lime-500/25 flex flex-col items-center justify-center text-center">
+          <Loader2 className="w-10 h-10 text-lime-400 animate-spin mb-3" />
+          <p className="text-xs sm:text-sm font-semibold text-[#9ab395]">
+            Đang nạp trình phát và dữ liệu tập phim...
+          </p>
+        </div>
+      </div>
+      <div className="min-h-[220px] rounded-2xl bg-[#071307]/70 border border-lime-500/15" />
+      <div className="min-h-[320px] rounded-2xl bg-[#071307]/50 border border-lime-500/15" />
+    </div>
+  );
 }
 
 // Hoisted route loading fallback component (`MED-11`: never declare inside App render)
@@ -486,7 +509,7 @@ export default function App() {
                             type="button"
                             onClick={() => setLatestViewMode('grid')}
                             aria-pressed={latestViewMode === 'grid'}
-                            className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                               latestViewMode === 'grid'
                                 ? 'bg-lime-500 text-black shadow-sm'
                                 : 'text-[#9ab395] hover:text-[#d8ebd5]'
@@ -499,7 +522,7 @@ export default function App() {
                             type="button"
                             onClick={() => setLatestViewMode('table')}
                             aria-pressed={latestViewMode === 'table'}
-                            className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                               latestViewMode === 'table'
                                 ? 'bg-lime-500 text-black shadow-sm'
                                 : 'text-[#9ab395] hover:text-[#d8ebd5]'
@@ -513,7 +536,7 @@ export default function App() {
                         <a
                           href="/danh-sach/phim-moi"
                           onClick={(e) => handleLinkClick(e, '/danh-sach/phim-moi')}
-                          className="min-h-[38px] px-2 inline-flex items-center gap-1 text-xs font-bold text-lime-400 hover:text-lime-300 transition-colors cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[38px] px-2 inline-flex items-center gap-1 text-xs font-bold text-lime-400 hover:text-lime-300 transition-colors cursor-pointer"
                         >
                           <span>Xem thêm</span>
                           <ChevronRight className="w-4 h-4" />
@@ -697,11 +720,7 @@ export default function App() {
           {/* Watch Movie View */}
           {route.view === 'watch' && route.slug && (
             <div className="max-w-7xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
-              <React.Suspense
-                fallback={
-                  <PageLoadingFallback label="Đang nạp trình phát và dữ liệu tập phim..." />
-                }
-              >
+              <React.Suspense fallback={<WatchPageLoadingFallback />}>
                 <WatchPage
                   slug={route.slug}
                   episodeSlug={route.episodeSlug}

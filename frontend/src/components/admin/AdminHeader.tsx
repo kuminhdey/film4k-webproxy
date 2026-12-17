@@ -10,7 +10,7 @@ interface AdminHeaderProps {
 
 export const AdminHeader: React.FC<AdminHeaderProps> = React.memo(({ onNavigate, onLogout }) => {
   return (
-    <header className="admin-dashboard-header sticky top-0 z-40 w-full min-h-[64px] py-2 px-4 sm:px-6 bg-[#060b05]/92 backdrop-blur-md border-b border-[rgba(163,230,53,0.14)] flex flex-wrap items-center justify-between gap-3">
+    <header className="admin-dashboard-header sticky top-0 z-40 w-full min-h-[64px] py-2 px-4 sm:px-6 bg-[#060b05]/[0.92] backdrop-blur-md border-b border-[rgba(163,230,53,0.14)] flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         <a
           href="/"
@@ -41,7 +41,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = React.memo(({ onNavigate,
           </span>
         </a>
 
-        <div className="hidden xl:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/12 border border-emerald-400/25 text-xs font-medium text-emerald-300">
+        <div className="hidden xl:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/[0.12] border border-emerald-400/25 text-xs font-medium text-emerald-300">
           <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
           <span>Hệ Thống Trực Tuyến</span>
         </div>

@@ -442,6 +442,7 @@ const SHORTCUT_GROUPS = [
     items: [
       { keys: ['←', 'J'], desc: 'Lùi lại 10 giây' },
       { keys: ['→', 'L'], desc: 'Tiến tới 10 giây' },
+      { keys: ['0', '–', '9'], desc: 'Nhảy tới 0% – 90% thời lượng' },
     ],
   },
   {
@@ -466,6 +467,8 @@ const SHORTCUT_GROUPS = [
     items: [
       { keys: ['F'], desc: 'Toàn màn hình' },
       { keys: ['T'], desc: 'Chế độ rạp chiếu (Theater mode)' },
+      { keys: ['D'], desc: 'Tắt / bật đèn rạp chiếu' },
+      { keys: ['I'], desc: 'Bật / tắt thống kê kỹ thuật (Stats)' },
       { keys: ['P'], desc: 'Hình trong hình (Picture-in-Picture)' },
       { keys: ['/'], desc: 'Mở / đóng bảng phím tắt này' },
       { keys: ['Esc'], desc: 'Đóng menu hoặc bảng phím tắt' },
@@ -1101,10 +1104,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       if (document.pictureInPictureElement) {
         await document.exitPictureInPicture();
-        triggerFeedback('Thoát PiP', 'volume');
+        triggerFeedback('Thoát PiP');
       } else if (document.pictureInPictureEnabled && video.requestPictureInPicture) {
         await video.requestPictureInPicture();
-        triggerFeedback('Bật PiP', 'volume');
+        triggerFeedback('Bật PiP');
       } else if (
         video.webkitSupportsPresentationMode &&
         typeof video.webkitSetPresentationMode === 'function'
@@ -1114,8 +1117,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           currentMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
         video.webkitSetPresentationMode(targetMode);
         triggerFeedback(
-          targetMode === 'picture-in-picture' ? 'Bật PiP' : 'Thoát PiP',
-          'volume'
+          targetMode === 'picture-in-picture' ? 'Bật PiP' : 'Thoát PiP'
         );
       }
     } catch (err) {
@@ -1364,7 +1366,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     async (withTimestamp: boolean) => {
       const shareUrl = buildShareUrl(withTimestamp);
       if (!shareUrl) {
-        triggerFeedback('Không thể tạo liên kết chia sẻ', 'volume');
+        triggerFeedback('Không thể tạo liên kết chia sẻ');
         return;
       }
       try {
@@ -1381,11 +1383,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         triggerFeedback(
           withTimestamp
             ? `Đã sao chép link kèm thời gian (${formatTime(currentTime)})`
-            : 'Đã sao chép liên kết xem phim',
-          'volume'
+            : 'Đã sao chép liên kết xem phim'
         );
       } catch {
-        triggerFeedback('Không thể sao chép liên kết', 'volume');
+        triggerFeedback('Không thể sao chép liên kết');
       } finally {
         setShowShareMenu(false);
       }
@@ -1454,8 +1455,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       const next = !prev;
       localStorage.setItem('bofilm_player_ambient_glow', next ? 'on' : 'off');
       triggerFeedback(
-        next ? 'Đã bật hào quang điện ảnh' : 'Đã tắt hào quang điện ảnh',
-        'volume'
+        next ? 'Đã bật hào quang điện ảnh' : 'Đã tắt hào quang điện ảnh'
       );
       return next;
     });
@@ -1480,7 +1480,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       const isSrt = /\.srt$/i.test(file.name);
       const isVtt = /\.vtt$/i.test(file.name);
       if (!isSrt && !isVtt) {
-        triggerFeedback('Chỉ hỗ trợ tệp .srt hoặc .vtt', 'volume');
+        triggerFeedback('Chỉ hỗ trợ tệp .srt hoặc .vtt');
         return;
       }
       const reader = new FileReader();
@@ -1492,6 +1492,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           const blob = new Blob([shiftVtt(text, subtitleDelay)], {
             type: 'text/vtt',
           });
+          // Disable active HLS subtitle track so custom upload never stacks dual subtitles (`WEB-06`)
+          if (hlsRef.current) {
+            hlsRef.current.subtitleTrack = -1;
+          }
+          setCurrentSubtitleTrack(-1);
           setSubtitle((prev) => {
             if (prev?.url) URL.revokeObjectURL(prev.url);
             return {
@@ -1502,12 +1507,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               enabled: true,
             };
           });
-          triggerFeedback(`Đã tải phụ đề: ${file.name}`, 'volume');
+          triggerFeedback(`Đã tải phụ đề: ${file.name}`);
         } catch {
-          triggerFeedback('Không thể đọc tệp phụ đề', 'volume');
+          triggerFeedback('Không thể đọc tệp phụ đề');
         }
       };
-      reader.onerror = () => triggerFeedback('Không thể đọc tệp phụ đề', 'volume');
+      reader.onerror = () => triggerFeedback('Không thể đọc tệp phụ đề');
       reader.readAsText(file);
     },
     [parseSrtToVtt, triggerFeedback, subtitleDelay, prefs.subtitleSize, prefs.subtitleColor]
@@ -1519,14 +1524,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       if (prev?.url) URL.revokeObjectURL(prev.url);
       return null;
     });
-    triggerFeedback('Đã gỡ phụ đề tùy chỉnh', 'volume');
+    triggerFeedback('Đã gỡ phụ đề tùy chỉnh');
   }, [triggerFeedback]);
 
   const handleSubtitleSizeSelect = useCallback(
     (size: 'sm' | 'md' | 'lg') => {
       setPrefs((prev) => ({ ...prev, subtitleSize: size }));
       setSubtitle((prev) => (prev ? { ...prev, size } : prev));
-      triggerFeedback('Đã cập nhật cỡ chữ phụ đề', 'volume');
+      triggerFeedback('Đã cập nhật cỡ chữ phụ đề');
     },
     [triggerFeedback]
   );
@@ -1535,7 +1540,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     (color: string) => {
       setPrefs((prev) => ({ ...prev, subtitleColor: color }));
       setSubtitle((prev) => (prev ? { ...prev, color } : prev));
-      triggerFeedback('Đã cập nhật màu chữ phụ đề', 'volume');
+      triggerFeedback('Đã cập nhật màu chữ phụ đề');
     },
     [triggerFeedback]
   );
@@ -1546,8 +1551,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         const next = Math.max(-5, Math.min(5, Math.round((prev + delta) * 10) / 10));
         if (next !== prev) {
           triggerFeedback(
-            `Lệch phụ đề: ${next > 0 ? '+' : ''}${next.toFixed(1)}s`,
-            'volume'
+            `Lệch phụ đề: ${next > 0 ? '+' : ''}${next.toFixed(1)}s`
           );
         }
         return next;
@@ -1674,7 +1678,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setBrightness(values.brightness);
       setContrast(values.contrast);
       setSaturation(values.saturation);
-      triggerFeedback(`Màu sắc: ${FILTER_PRESETS[preset].label}`, 'volume');
+      triggerFeedback(`Màu sắc: ${FILTER_PRESETS[preset].label}`);
     },
     [triggerFeedback]
   );
@@ -1793,8 +1797,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setShowHealthGauge((prev) => {
       const next = !prev;
       triggerFeedback(
-        next ? 'Đã bật thước đo bộ nhớ đệm' : 'Đã tắt thước đo bộ nhớ đệm',
-        'volume'
+        next ? 'Đã bật thước đo bộ nhớ đệm' : 'Đã tắt thước đo bộ nhớ đệm'
       );
       return next;
     });
@@ -1835,8 +1838,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       triggerFeedback(
         next
           ? 'Tiết kiệm dữ liệu: Chỉ nghe âm thanh'
-          : 'Đã khôi phục hình ảnh video',
-        'volume'
+          : 'Đã khôi phục hình ảnh video'
       );
       return next;
     });
@@ -1872,7 +1874,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         }
       } else {
         localStorage.removeItem('bofilm_player_quality');
-        triggerFeedback('Chất lượng: Tự động (Native HLS)', 'volume');
+        triggerFeedback('Chất lượng: Tự động (Native HLS)');
       }
       setShowSettingsMenu(false);
     },
@@ -1921,7 +1923,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         } catch {
           // ignore
         }
-        triggerFeedback('Đã tắt phụ đề', 'volume');
+        triggerFeedback('Đã tắt phụ đề');
       } else {
         const track = hlsSubtitleTracks.find((s) => s.id === trackId);
         const trackName = track ? track.name : `Track ${trackId + 1}`;
@@ -2058,6 +2060,48 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         case 'KeyP': {
           e.preventDefault();
           togglePip();
+          break;
+        }
+        case 'KeyI': {
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            setShowStats((prev) => {
+              const next = !prev;
+              triggerFeedback(next ? 'Đã bật thống kê' : 'Đã tắt thống kê');
+              return next;
+            });
+          }
+          break;
+        }
+        case 'KeyD': {
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            setIsDimmed((prev) => {
+              const next = !prev;
+              triggerFeedback(next ? 'Đã tắt đèn rạp chiếu' : 'Đã bật lại đèn nền');
+              return next;
+            });
+          }
+          break;
+        }
+        case 'Digit0':
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3':
+        case 'Digit4':
+        case 'Digit5':
+        case 'Digit6':
+        case 'Digit7':
+        case 'Digit8':
+        case 'Digit9': {
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && video.duration > 0) {
+            e.preventDefault();
+            const digit = Number(e.code.slice(5));
+            const target = (digit / 10) * video.duration;
+            video.currentTime = target;
+            setCurrentTime(target);
+            triggerFeedback(`Tới ${digit * 10}% (${formatTime(target)})`);
+          }
           break;
         }
         case 'Slash': {
@@ -2946,7 +2990,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         singleTapTimerRef.current = setTimeout(() => {
           lastTapInfoRef.current = null;
           setShowControls((prev) => !prev);
-        }, 220);
+        }, 340);
       }
     }
   };
@@ -3190,7 +3234,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       {isDimmed && (
         <div
           onClick={() => setIsDimmed(false)}
-          className="fixed inset-0 bg-black/92 z-40 transition-opacity backdrop-blur-md cursor-pointer"
+          className="fixed inset-0 bg-black/[0.92] z-40 transition-opacity backdrop-blur-md cursor-pointer"
           title="Bấm vào đây để bật lại đèn"
         />
       )}
@@ -3443,8 +3487,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               onClick={() => {
                 setShowStats((prev) => !prev);
                 triggerFeedback(
-                  showStats ? 'Đã tắt thống kê' : 'Đã bật thống kê',
-                  'volume'
+                  showStats ? 'Đã tắt thống kê' : 'Đã bật thống kê'
                 );
               }}
               aria-label="Thống kê kỹ thuật trình phát"
@@ -3859,9 +3902,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 </div>
               )}
 
-              {/* Resume Playback Prompt Banner */}
+              {/* Resume Playback Prompt Banner (offset cleanly when Stats overlay occupies top-left `WEB-11`) */}
               {resumePrompt && (
-                <div className="player-controls-interactive absolute top-4 left-4 z-30 max-w-sm sm:max-w-md bg-black/85 backdrop-blur-md border border-lime-500/40 rounded-2xl p-3 sm:p-3.5 shadow-2xl">
+                <div
+                  className={`player-controls-interactive absolute left-4 z-30 max-w-sm sm:max-w-md bg-black/85 backdrop-blur-md border border-lime-500/40 rounded-2xl p-3 sm:p-3.5 shadow-2xl ${
+                    showStats ? 'bottom-24' : 'top-4'
+                  }`}
+                >
                   <div className="flex items-start gap-2.5">
                     <div className="p-2 rounded-xl bg-lime-500/20 border border-lime-500/30 text-lime-400 flex-shrink-0 mt-0.5">
                       <Clock className="w-4 h-4" />
@@ -3992,7 +4039,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               {playbackError && playerMode === 'hls' && (
                 <div
                   role="alert"
-                  className="player-controls-interactive absolute inset-0 z-30 flex flex-col items-center justify-center gap-3.5 bg-black/92 p-5 text-center"
+                  className="player-controls-interactive absolute inset-0 z-30 flex flex-col items-center justify-center gap-3.5 bg-black/[0.92] p-5 text-center"
                 >
                   <AlertCircle className="w-10 h-10 text-amber-400" />
                   <div className="space-y-1 max-w-md">
@@ -4083,7 +4130,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         setAudioSaver(false);
-                        triggerFeedback('Đã khôi phục hình ảnh video', 'volume');
+                        triggerFeedback('Đã khôi phục hình ảnh video');
                       }}
                       className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-black text-xs sm:text-sm font-extrabold transition-all cursor-pointer"
                     >
@@ -4181,7 +4228,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   onPointerUp={finishScrubbing}
                   onPointerCancel={finishScrubbing}
                   onPointerLeave={() => setHoverTime(null)}
-                  className="relative w-full py-2.5 cursor-pointer group/bar select-none rounded-md"
+                  className="relative w-full min-h-[44px] flex items-center cursor-pointer group/bar select-none rounded-md"
                 >
                   {hoverTime !== null && (
                     <div
@@ -4376,9 +4423,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           }}
                           className={`${
                             isFullscreen
-                              ? 'absolute bottom-full right-0 mb-2 w-[284px] sm:w-[310px] max-w-[calc(100vw-24px)] z-50'
-                              : 'fixed inset-x-3 bottom-20 z-[70] sm:absolute sm:inset-x-auto sm:bottom-full sm:right-0 sm:mb-2 sm:w-[310px] sm:z-50'
-                          } bg-[#0a180b]/98 backdrop-blur-2xl border border-lime-500/25 rounded-2xl shadow-[0_15px_45px_rgba(0,0,0,0.9)] overflow-y-auto`}
+                              ? 'absolute bottom-full right-0 mb-2 w-[320px] sm:w-[352px] max-w-[calc(100vw-24px)] z-50'
+                              : 'fixed inset-x-3 bottom-20 z-[70] sm:absolute sm:inset-x-auto sm:bottom-full sm:right-0 sm:mb-2 sm:w-[352px] sm:z-50'
+                          } bg-[#0a180b]/[0.98] backdrop-blur-2xl border border-lime-500/25 rounded-2xl shadow-[0_15px_45px_rgba(0,0,0,0.9)] overflow-y-auto`}
                         >
                           {/* 4-Tab Segmented Header */}
                           <div
@@ -4389,7 +4436,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                             {(
                               [
                                 { id: 'quality', label: 'Chất lượng' },
-                                { id: 'sub_audio', label: 'Phụ đề/Âm' },
+                                { id: 'sub_audio', label: 'Phụ đề' },
                                 { id: 'speed', label: 'Tốc độ' },
                                 { id: 'fx', label: 'Nâng cao' },
                               ] as { id: SettingsTab; label: string }[]

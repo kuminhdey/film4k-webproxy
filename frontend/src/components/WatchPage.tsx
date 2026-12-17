@@ -255,18 +255,22 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   if (loading) {
     return (
-      <div className="space-y-6 min-h-[125svh]">
-        <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+      <div className="space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+          <div className="h-4 w-44 rounded bg-[#071307]" />
+        </div>
         <div className="w-full">
-          <div className="h-[52px] rounded-t-2xl bg-[#09150a] border border-b-0 border-lime-500/20" />
-          <div className="aspect-video w-full rounded-b-2xl bg-[#050a05] border border-lime-500/20 flex flex-col items-center justify-center text-center">
-            <Loader2 className="w-12 h-12 text-lime-400 animate-spin mb-3" />
-            <p className="text-sm font-semibold text-[#9ab395]">
+          <div className="min-h-[96px] sm:min-h-[52px] rounded-none sm:rounded-t-2xl bg-[#09150a] border-y sm:border sm:border-b-0 border-lime-500/25" />
+          <div className="aspect-video w-full rounded-none sm:rounded-b-2xl bg-black border-x-0 sm:border border-lime-500/25 flex flex-col items-center justify-center text-center">
+            <Loader2 className="w-10 h-10 text-lime-400 animate-spin mb-3" />
+            <p className="text-xs sm:text-sm font-semibold text-[#9ab395]">
               Đang khởi tạo phòng chiếu Bơ Film...
             </p>
           </div>
         </div>
-        <div className="h-64 rounded-2xl bg-[#071307]/60 border border-lime-500/15" />
+        <div className="min-h-[220px] rounded-2xl bg-[#071307]/70 border border-lime-500/15" />
+        <div className="min-h-[320px] rounded-2xl bg-[#071307]/50 border border-lime-500/15" />
       </div>
     );
   }
@@ -594,9 +598,9 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#f4fbf0] tracking-tight">
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#f4fbf0] tracking-tight">
               {movie.name}
-            </h2>
+            </h1>
             {movie.original_name && (
               <p className="text-xs sm:text-sm font-semibold text-lime-400 mt-0.5">
                 {movie.original_name}
