@@ -151,15 +151,30 @@ export function createFilm4kPlaylistLoader(
 ): PlaylistLoaderConstructor {
   class Film4kPlaylistLoader extends BaseLoader {
     private abortedPrefetch = false;
+    private prefetchTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(config: HlsConfig) {
       super(config);
       const originalLoad = this.load.bind(this);
       const originalAbort = this.abort.bind(this);
+      const originalDestroy = this.destroy.bind(this);
+
+      const cancelPendingPrefetch = () => {
+        this.abortedPrefetch = true;
+        if (this.prefetchTimer !== null) {
+          clearTimeout(this.prefetchTimer);
+          this.prefetchTimer = null;
+        }
+      };
 
       this.abort = () => {
-        this.abortedPrefetch = true;
+        cancelPendingPrefetch();
         originalAbort();
+      };
+
+      this.destroy = () => {
+        cancelPendingPrefetch();
+        originalDestroy();
       };
 
       this.load = (
@@ -167,6 +182,7 @@ export function createFilm4kPlaylistLoader(
         loaderConfig: LoaderConfiguration,
         callbacks: PlaylistCallbacks
       ) => {
+        cancelPendingPrefetch();
         this.abortedPrefetch = false;
         const isManifest = context.type === 'manifest';
 
@@ -180,6 +196,7 @@ export function createFilm4kPlaylistLoader(
         }
 
         const deliver = (text: string, resolvedUrl: string, startedAt: number) => {
+          if (this.abortedPrefetch) return;
           const byteLen = text.length;
           const now = typeof performance !== 'undefined' ? performance.now() : 0;
           const stats: LoaderStats = {
@@ -204,6 +221,8 @@ export function createFilm4kPlaylistLoader(
               end: 0,
             },
           };
+          this.context = context;
+          this.stats = stats;
           callbacks.onSuccess(
             { url: resolvedUrl || context.url, data: text },
             stats,
@@ -214,17 +233,27 @@ export function createFilm4kPlaylistLoader(
 
         const cached = consumePrefetchedManifest(context.url);
         if (cached) {
-          deliver(cached.text, cached.url, cached.startedAt);
+          this.context = context;
+          // Always defer delivery asynchronously so hls.js registers the loader,
+          // attaches media, and binds MANIFEST_PARSED before callbacks.onSuccess fires.
+          this.prefetchTimer = setTimeout(() => {
+            this.prefetchTimer = null;
+            deliver(cached.text, cached.url, cached.startedAt);
+          }, 0);
           return;
         }
 
         const inFlight = getInFlightManifest(context.url);
         if (inFlight) {
+          this.context = context;
           void inFlight.then((entry) => {
             if (this.abortedPrefetch) return;
             if (entry) {
               clearManifestCache(context.url);
-              deliver(entry.text, entry.url, entry.startedAt);
+              this.prefetchTimer = setTimeout(() => {
+                this.prefetchTimer = null;
+                deliver(entry.text, entry.url, entry.startedAt);
+              }, 0);
             } else {
               originalLoad(
                 context,

@@ -2403,9 +2403,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         });
         hlsRef.current = hls;
 
-        hls.loadSource(streamUrl);
-        hls.attachMedia(video);
-
         hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
           setIsInitializingHls(false);
           retryCountRef.current = 0;
@@ -2663,6 +2660,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             }
           }
         });
+
+        // Register all event listeners and attach <video> BEFORE loadSource() so fast
+        // prefetched manifests never fire MANIFEST_PARSED before listeners/media exist.
+        hls.attachMedia(video);
+        hls.loadSource(streamUrl);
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         const handleLoadedMetadata = () => {
           setIsInitializingHls(false);
