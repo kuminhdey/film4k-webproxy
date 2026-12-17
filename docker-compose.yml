@@ -33,6 +33,8 @@ services:
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:?TRUSTED_PROXIES is required}
       - UPSTREAM_PROXY_URL=${UPSTREAM_PROXY_URL:-}
       - UPSTREAM_PROXY_ALL=${UPSTREAM_PROXY_ALL:-}
+      - SITE_URL=${SITE_URL:-}
+      - ALLOWED_FRONTEND_ORIGINS=${ALLOWED_FRONTEND_ORIGINS:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8090/health/ready >/dev/null || exit 1"]
       interval: 30s

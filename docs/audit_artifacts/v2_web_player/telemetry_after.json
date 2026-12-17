@@ -1,0 +1,1455 @@
+{
+  "phase": "after",
+  "runAt": "2026-12-17T06:01:37.790Z",
+  "port": 18101,
+  "gitHead": "6da5c03",
+  "dbShaBefore": {
+    "moviesDb": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76",
+    "film4kDb": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "benchmarks": {
+    "pageLoad": {
+      "desktop": {
+        "home": {
+          "url": "/",
+          "viewport": "1440x900",
+          "ttfbMs": 20,
+          "dclMs": 101,
+          "loadEventMs": 120,
+          "fcpMs": 140,
+          "lcpMs": 324,
+          "lcpElement": "H1.text-2xl sm:text-4xl md:text-5xl font-ex",
+          "cls": 0.0003,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1295,
+          "requestCount": 31,
+          "totalTransferBytes": 514212,
+          "totalTransferKiB": 502.2,
+          "jsKiB": 110.4,
+          "cssKiB": 13.8,
+          "imgKiB": 309.2,
+          "apiKiB": 3.4,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/home",
+              "st": "cache;desc=\"db_fallback\";dur=2.07"
+            }
+          ]
+        },
+        "detail": {
+          "url": "/phim/spider-man-brand-new-day",
+          "viewport": "1440x900",
+          "ttfbMs": 4,
+          "dclMs": 137,
+          "loadEventMs": 137,
+          "fcpMs": 128,
+          "lcpMs": 1044,
+          "lcpElement": "IMG.w-full h-full object-cover",
+          "cls": 0,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1524,
+          "requestCount": 41,
+          "totalTransferBytes": 677707,
+          "totalTransferKiB": 661.8,
+          "jsKiB": 132.1,
+          "cssKiB": 13.8,
+          "imgKiB": 446.6,
+          "apiKiB": 3.9,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=1.67"
+            }
+          ]
+        },
+        "watch": {
+          "url": "/xem-phim/spider-man-brand-new-day/full",
+          "viewport": "1440x900",
+          "ttfbMs": 2,
+          "dclMs": 115,
+          "loadEventMs": 116,
+          "fcpMs": 108,
+          "lcpMs": 572,
+          "lcpElement": "P.text-xs text-[#9ab395] mt-1.5 max-w-xs s",
+          "cls": 0.0011,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1339,
+          "requestCount": 34,
+          "totalTransferBytes": 569864,
+          "totalTransferKiB": 556.5,
+          "jsKiB": 362.1,
+          "cssKiB": 13.8,
+          "imgKiB": 110.7,
+          "apiKiB": 4.6,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=0.72"
+            }
+          ]
+        }
+      },
+      "tablet": {
+        "home": {
+          "url": "/",
+          "viewport": "768x1024",
+          "ttfbMs": 1,
+          "dclMs": 104,
+          "loadEventMs": 104,
+          "fcpMs": 96,
+          "lcpMs": 180,
+          "lcpElement": "H1.text-2xl sm:text-4xl md:text-5xl font-ex",
+          "cls": 0.0009,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1209,
+          "requestCount": 20,
+          "totalTransferBytes": 323964,
+          "totalTransferKiB": 316.4,
+          "jsKiB": 110.4,
+          "cssKiB": 13.8,
+          "imgKiB": 171.5,
+          "apiKiB": 3.4,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/home",
+              "st": "cache;desc=\"db_fallback\";dur=0.96"
+            }
+          ]
+        },
+        "detail": {
+          "url": "/phim/spider-man-brand-new-day",
+          "viewport": "768x1024",
+          "ttfbMs": 3,
+          "dclMs": 87,
+          "loadEventMs": 87,
+          "fcpMs": 80,
+          "lcpMs": 1244,
+          "lcpElement": "IMG.w-full h-full object-cover blur-2xl opac",
+          "cls": 0.0007,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1438,
+          "requestCount": 35,
+          "totalTransferBytes": 447227,
+          "totalTransferKiB": 436.7,
+          "jsKiB": 132.1,
+          "cssKiB": 13.8,
+          "imgKiB": 226.2,
+          "apiKiB": 3.9,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=0.38"
+            }
+          ]
+        },
+        "watch": {
+          "url": "/xem-phim/spider-man-brand-new-day/full",
+          "viewport": "768x1024",
+          "ttfbMs": 1,
+          "dclMs": 41,
+          "loadEventMs": 42,
+          "fcpMs": 72,
+          "lcpMs": 416,
+          "lcpElement": "DIV.text-xs sm:text-sm text-[#cbe1c8] leadin",
+          "cls": 0.002,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1231,
+          "requestCount": 19,
+          "totalTransferBytes": 421290,
+          "totalTransferKiB": 411.4,
+          "jsKiB": 362.1,
+          "cssKiB": 13.9,
+          "imgKiB": 22.2,
+          "apiKiB": 4.6,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=0.74"
+            }
+          ]
+        }
+      },
+      "mobile": {
+        "home": {
+          "url": "/",
+          "viewport": "390x844",
+          "ttfbMs": 1,
+          "dclMs": 68,
+          "loadEventMs": 69,
+          "fcpMs": 64,
+          "lcpMs": 152,
+          "lcpElement": "H1.text-2xl sm:text-4xl md:text-5xl font-ex",
+          "cls": 0.0002,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1198,
+          "requestCount": 26,
+          "totalTransferBytes": 368373,
+          "totalTransferKiB": 359.7,
+          "jsKiB": 110.4,
+          "cssKiB": 13.8,
+          "imgKiB": 171.4,
+          "apiKiB": 3.4,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/home",
+              "st": "cache;desc=\"db_fallback\";dur=0.43"
+            }
+          ]
+        },
+        "detail": {
+          "url": "/phim/spider-man-brand-new-day",
+          "viewport": "390x844",
+          "ttfbMs": 2,
+          "dclMs": 54,
+          "loadEventMs": 55,
+          "fcpMs": 44,
+          "lcpMs": 1344,
+          "lcpElement": "IMG.w-full h-full object-cover blur-2xl opac",
+          "cls": 0,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1435,
+          "requestCount": 23,
+          "totalTransferBytes": 393975,
+          "totalTransferKiB": 384.7,
+          "jsKiB": 132.1,
+          "cssKiB": 13.8,
+          "imgKiB": 226.2,
+          "apiKiB": 3.9,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=0.18"
+            }
+          ]
+        },
+        "watch": {
+          "url": "/xem-phim/spider-man-brand-new-day/full",
+          "viewport": "390x844",
+          "ttfbMs": 1,
+          "dclMs": 51,
+          "loadEventMs": 51,
+          "fcpMs": 44,
+          "lcpMs": 428,
+          "lcpElement": "DIV.text-xs sm:text-sm text-[#cbe1c8] leadin",
+          "cls": 0.1352,
+          "swMidLoadReloads": 0,
+          "wallLoadMs": 1396,
+          "requestCount": 32,
+          "totalTransferBytes": 613167,
+          "totalTransferKiB": 598.8,
+          "jsKiB": 362.1,
+          "cssKiB": 13.8,
+          "imgKiB": 152.9,
+          "apiKiB": 4.6,
+          "contentEncodings": [
+            "br",
+            "gzip"
+          ],
+          "localContentEncodings": [
+            "br"
+          ],
+          "assetCacheControls": [
+            "public, max-age=31536000, immutable"
+          ],
+          "serverTimings": [
+            {
+              "url": "/api/movies/spider-man-brand-new-day",
+              "st": "db;desc=\"sqlite_movie\";dur=0.31"
+            }
+          ]
+        }
+      }
+    },
+    "videoTTFF": {
+      "spidermanCold": {
+        "watchPath": "/xem-phim/spider-man-brand-new-day/full",
+        "readyState2Ms": null,
+        "firstFrameMs": null,
+        "midLoadReloads": 0,
+        "masterStatus": 403,
+        "masterMs": 122,
+        "passed": false,
+        "video": {
+          "readyState": 0,
+          "networkState": 0,
+          "paused": false,
+          "currentTime": 0,
+          "duration": null,
+          "videoWidth": 0,
+          "videoHeight": 0,
+          "alertText": "Không thể phát video từ nguồn này.\n\nBạn có thể thử tải lại hoặc chọn ngay một Server dự phòng bên dưới.\n\nThử lại\nServer VIP (4K CDN)\nServer 2 (Dự Phòng)\nServer 3 (Direct CDN)",
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=1",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=1",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=1",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=2",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=2",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=2",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          }
+        ],
+        "shot": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_05_desktop_watch_spiderman_cold.png"
+      },
+      "spidermanWarm": {
+        "watchPath": "/xem-phim/spider-man-brand-new-day/full",
+        "readyState2Ms": null,
+        "firstFrameMs": null,
+        "midLoadReloads": 0,
+        "masterStatus": 403,
+        "masterMs": 203,
+        "passed": false,
+        "video": {
+          "readyState": 0,
+          "networkState": 0,
+          "paused": false,
+          "currentTime": 0,
+          "duration": null,
+          "videoWidth": 0,
+          "videoHeight": 0,
+          "alertText": null,
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/spider-man-brand-new-day/master.m3u8?server=1",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          }
+        ],
+        "shot": null
+      },
+      "seriesEp2Cold": {
+        "watchPath": "/xem-phim/light-to-the-night/tap-2",
+        "readyState2Ms": null,
+        "firstFrameMs": null,
+        "midLoadReloads": 0,
+        "masterStatus": 403,
+        "masterMs": 54,
+        "passed": false,
+        "video": {
+          "readyState": 0,
+          "networkState": 0,
+          "paused": false,
+          "currentTime": 0,
+          "duration": null,
+          "videoWidth": 0,
+          "videoHeight": 0,
+          "alertText": "Không thể phát video từ nguồn này.\n\nBạn có thể thử tải lại hoặc chọn ngay một Server dự phòng bên dưới.\n\nThử lại",
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          }
+        ],
+        "shot": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_06_desktop_watch_series_ep2_real.png"
+      },
+      "seriesEp2Warm": {
+        "watchPath": "/xem-phim/light-to-the-night/tap-2",
+        "readyState2Ms": null,
+        "firstFrameMs": null,
+        "midLoadReloads": 0,
+        "masterStatus": 403,
+        "masterMs": 29,
+        "passed": false,
+        "video": {
+          "readyState": 0,
+          "networkState": 0,
+          "paused": false,
+          "currentTime": 0,
+          "duration": null,
+          "videoWidth": 0,
+          "videoHeight": 0,
+          "alertText": "Không thể phát video từ nguồn này.\n\nBạn có thể thử tải lại hoặc chọn ngay một Server dự phòng bên dưới.\n\nThử lại",
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          },
+          {
+            "url": "/api/stream/light-to-the-night/ep/2/master.m3u8",
+            "status": 403,
+            "xCache": null,
+            "serverTiming": null,
+            "contentEncoding": null
+          }
+        ],
+        "shot": null
+      },
+      "backendPlaylistFirstHit": {
+        "watchPath": "/xem-phim/audit-local-hls-fixture/tap-1",
+        "readyState2Ms": 1397,
+        "firstFrameMs": 1397,
+        "midLoadReloads": 0,
+        "masterStatus": 200,
+        "masterMs": 10,
+        "passed": true,
+        "video": {
+          "readyState": 4,
+          "networkState": 2,
+          "paused": false,
+          "currentTime": 1.039219,
+          "duration": 36,
+          "videoWidth": 640,
+          "videoHeight": 360,
+          "alertText": null,
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/audit-local-hls-fixture/master.m3u8",
+            "status": 200,
+            "xCache": null,
+            "serverTiming": "cache;desc=\"disk_hit\";dur=15.55",
+            "contentEncoding": "br"
+          },
+          {
+            "url": "/api/stream/audit-local-hls-fixture/v1.m3u8",
+            "status": 200,
+            "xCache": null,
+            "serverTiming": "cache;desc=\"disk_hit\";dur=0.78",
+            "contentEncoding": "br"
+          }
+        ],
+        "shot": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_05b_desktop_watch_fixture_playing.png"
+      },
+      "backendPlaylistWarmHit": {
+        "watchPath": "/xem-phim/audit-local-hls-fixture/tap-1",
+        "readyState2Ms": 746,
+        "firstFrameMs": 899,
+        "midLoadReloads": 0,
+        "masterStatus": 200,
+        "masterMs": 23,
+        "passed": true,
+        "video": {
+          "readyState": 4,
+          "networkState": 2,
+          "paused": false,
+          "currentTime": 1.076906,
+          "duration": 36,
+          "videoWidth": 640,
+          "videoHeight": 360,
+          "alertText": null,
+          "error": null
+        },
+        "streamHeaders": [
+          {
+            "url": "/api/stream/audit-local-hls-fixture/master.m3u8",
+            "status": 200,
+            "xCache": null,
+            "serverTiming": "cache;desc=\"ram_hit\";dur=0.99",
+            "contentEncoding": "br"
+          },
+          {
+            "url": "/api/stream/audit-local-hls-fixture/v1.m3u8",
+            "status": 200,
+            "xCache": null,
+            "serverTiming": "cache;desc=\"ram_hit\";dur=0.00",
+            "contentEncoding": "br"
+          }
+        ],
+        "shot": null
+      }
+    }
+  },
+  "storefront": {
+    "hero": {
+      "heroHeight": 836,
+      "heroBottom": 892,
+      "firstShelfH2Top": 950,
+      "nextHeadingPeeksIntoFirstScreen": false,
+      "initialTitle": "Phim Kiểm Thử Trình Phát HLS",
+      "watchLink": "/xem-phim/audit-local-hls-fixture/tap-1",
+      "detailLink": "/phim/audit-local-hls-fixture",
+      "dotsCount": 5,
+      "pauseBefore": "false",
+      "pauseAfter": "true",
+      "pauseToggleWorks": true,
+      "dotChangedSlide": true,
+      "reducedMotionStopsAutoAdvance": true
+    },
+    "shelves": {
+      "shelves": [
+        {
+          "title": "PHIM MỚI CẬP NHẬT",
+          "count": 10
+        },
+        {
+          "title": "PHIM BỘ ĐANG HOT",
+          "count": 9
+        },
+        {
+          "title": "PHIM LẺ CHIẾU RẠP",
+          "count": 9
+        }
+      ],
+      "animeDuplicateOfSeries": false,
+      "tvDuplicateOfSeries": false,
+      "animeOverlap": 0,
+      "tvOverlap": 0
+    },
+    "gridVsTable": {
+      "tableVisible": true,
+      "rowCount": 10,
+      "tableUnder44Count": 50,
+      "tableContrastFails": 0
+    },
+    "myList": {
+      "favMovieLabel": "Lưu phim Phim Kiểm Thử Trình Phát HLS vào yêu thích",
+      "headerFavBadgeLive": "1",
+      "danhSachCuaToiRouteRendersMyList": true,
+      "danhSachCuaToiH1": "Phim Yêu Thích Của Bạn",
+      "myListBeforeReload": 1,
+      "myListAfterReload": 1,
+      "myListAfterRemove": 0,
+      "headerFavBadgeAfterRemove": "",
+      "myListDiagSummary": {
+        "headingSkips": [
+          "h1->h3 (\"Phim Kiểm Thử Trình Phát HLS\")"
+        ],
+        "contrastFailCount": 0,
+        "under44Count": 30
+      }
+    },
+    "categoryAndFilters": {
+      "allLinksHaveHref": true,
+      "homeAriaCurrent": "page",
+      "catAriaCurrent": {
+        "path": "/danh-sach/phim-bo",
+        "ariaCurrent": "page"
+      },
+      "sortLatestSample": [
+        "Phim Kiểm Thử Trình Phát HLS",
+        "Võ Sĩ Đường Phố",
+        "The Odyssey"
+      ],
+      "sortNameAscSample": [
+        "Công Viên Kỷ Jura",
+        "Ham Muốn Cháy Bỏng",
+        "Hope: Vùng Tử Địa"
+      ],
+      "sortYearDescSample": [
+        "Phim Kiểm Thử Trình Phát HLS",
+        "VisionQuest",
+        "Võ Sĩ Đường Phố"
+      ],
+      "sortScoreSample": [
+        "Phim Kiểm Thử Trình Phát HLS",
+        "VisionQuest",
+        "Điềm Báo"
+      ],
+      "sortChangesOrder": true,
+      "afterCategoryCount": 9,
+      "afterYearCount": 6,
+      "afterGenreCount": 4,
+      "afterCountryCount": 3,
+      "resetVisible": true,
+      "afterResetSort": "latest",
+      "paginationWorks": false
+    },
+    "liveSearch": {
+      "viResults": 1,
+      "clearBtnVisible": true,
+      "clearedVal": "",
+      "enResults": 1,
+      "dropdownAfterEsc": 0,
+      "enterNavigatedToSearch": true,
+      "dropdownStayedClosedAfterEnter": true,
+      "emptyStateShown": true,
+      "emptyResetVisible": true,
+      "xssTriggered": false,
+      "xssDomInjected": 0
+    },
+    "detailPages": {
+      "singleDetail": {
+        "h1": "Người Nhện: Khởi Đầu Mới",
+        "serverButtons": 3,
+        "relatedCards": 12
+      },
+      "seriesDetail": {
+        "h1": "Hắc Dạ Cáo Bạch",
+        "episodeButtonsVisible": 17,
+        "hasSynopsisExpandBtn": false
+      },
+      "spaBackWorks": true,
+      "spaForwardWorks": true
+    },
+    "continueWatchingAndHistory": {
+      "continueWatchingPresent": {
+        "hasSection": true,
+        "resumeLink": null
+      },
+      "historyCountBeforeClear": 1,
+      "afterClearHistory": {
+        "historyLs": null,
+        "remainingResumeKeys": [],
+        "nativeDialogUsed": true
+      },
+      "historyDiagSummary": {
+        "headingSkips": [
+          "h2->h4 (\"DANH MỤC PHIM\")"
+        ],
+        "under44Count": 30,
+        "unlabeledCount": 0,
+        "tinyTextCount": 0,
+        "contrastFailCount": 0
+      }
+    },
+    "mobileNav": {
+      "visible": true,
+      "itemCount": 5,
+      "mobileSearchFontSize": 16,
+      "mobileSearchIs16px": true,
+      "mobileExploreOpen": true
+    }
+  },
+  "videoPlayer": {
+    "playPause": {
+      "timestamp": {
+        "found": true,
+        "text": "00:00/00:36",
+        "display": "block",
+        "fontVariantNumeric": "tabular-nums",
+        "hasTabularNums": true
+      },
+      "buttonToggleWorks": true,
+      "videoClickToggleWorks": true,
+      "spaceKeyToggleWorks": true,
+      "kKeyToggleWorks": true
+    },
+    "seek": {
+      "hoverTooltipVisible": true,
+      "scrubDragTime": 18.2,
+      "scrubDragWorks": true,
+      "sliderArrowRightWorks": true,
+      "sliderArrowLeftWorks": true,
+      "jRewind10Works": true,
+      "lForward10Works": true,
+      "digit0to9JumpWorks": true,
+      "tAfterDigit5": 18.14
+    },
+    "volumeAndMute": {
+      "mutedAfterM": true,
+      "unmutedAfterM": true,
+      "volAfterUp": 0.6,
+      "volAfterDown": 0.5,
+      "arrowUpWorks": true,
+      "arrowDownWorks": true
+    },
+    "settingsAndAdvanced": {
+      "tabsCount": 4,
+      "settingsPopoverBg": "rgba(10, 24, 11, 0.98)",
+      "has1080p": true,
+      "has720p": true,
+      "hasAuto": true,
+      "savedQualityLs": null,
+      "autoNextBefore": "true",
+      "autoNextAfter": "false",
+      "hasHlsViSub": true,
+      "customSubUploaded": {
+        "trackCount": 2,
+        "showingTextTracks": 1,
+        "hasRemoveBtn": true
+      },
+      "rateAfter15x": 1.5,
+      "pitchBefore": "true",
+      "pitchAfter": "false",
+      "audioSaverState": {
+        "ls": "on",
+        "pressed": "true",
+        "overlayVisible": true
+      },
+      "nightModeState": "on",
+      "ambientState": "on",
+      "boostState": {
+        "ls": "150",
+        "headerHas150Badge": true
+      },
+      "eqTested": [
+        "Tăng trầm",
+        "Nổi thoại",
+        "Vây kín",
+        "Phẳng"
+      ],
+      "colorFilters": {
+        "filterCinema": "brightness(0.95) contrast(1.12) saturate(0.9)",
+        "filterVivid": "brightness(1.05) contrast(1.18) saturate(1.35)",
+        "filterAfterReset": "",
+        "filterWarm": "brightness(1.02) contrast(1.05) saturate(1.2)"
+      },
+      "persistenceAfterReload": {
+        "filter": "brightness(1.02) contrast(1.05) saturate(1.2)",
+        "playbackRate": 1.5,
+        "qualityLs": null,
+        "prefsLs": "{\"eqPreset\":\"flat\",\"subtitleDelay\":0.5,\"subtitleSize\":\"lg\",\"subtitleColor\":\"#ffffff\",\"colorFilter\":{\"brightness\":1.02,\"contrast\":1.05,\"saturation\":1.2},\"showHealthGauge\":false}",
+        "historyCount": 1,
+        "resumeKeys": [
+          "bofilm_resume_audit-local-hls-fixture_tap-1"
+        ]
+      }
+    },
+    "modesAndTools": {
+      "theaterOnViaT": true,
+      "theaterOffViaEsc": true,
+      "dimmerViaDKey": true,
+      "dimmerViaBtn": true,
+      "statsViaIKey": true,
+      "statsViaBtn": true,
+      "healthGaugeVisible": true,
+      "shortcutsDialogOpen": true,
+      "shortcutsClosedEsc": true,
+      "shareModalCheck": {
+        "hasTimestampOption": true,
+        "hasCopyLinkOption": true
+      },
+      "epDrawerOpen": true,
+      "reloadRecovery": {
+        "readyState": 4,
+        "error": null
+      },
+      "reloadAddedConsoleError": false,
+      "navigatedToEp2": true,
+      "failoverResult": {
+        "url": "/xem-phim/audit-local-hls-fixture/tap-1?server=1",
+        "statusBanner": "Nguồn hiện tại không phản hồi — đã tự động chuyển sang Vietsub #2 (Dự phòng).",
+        "readyState": 4,
+        "videoWidth": 640
+      }
+    },
+    "mobile": {
+      "mobileDoubleTapWorks": true,
+      "mobileTimeAfterDoubleTap": 30.47,
+      "mobileSettingsLayout": {
+        "sheetVisible": true,
+        "sheetWithinViewport": true,
+        "sheetZIndex": "70",
+        "sheetPos": "fixed",
+        "fullscreenBtnWithinViewport": true
+      }
+    }
+  },
+  "diagnostics": {
+    "desktopHome": {
+      "viewport": "desktop-home-1440x900",
+      "vw": 1440,
+      "vh": 900,
+      "overflowX": 0,
+      "h1Count": 1,
+      "headingSkips": [],
+      "under24Count": 0,
+      "under24Sample": [],
+      "under44Count": 40,
+      "under44Sample": [
+        {
+          "tag": "A",
+          "name": "Trang Chủ",
+          "w": 93,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Phim Bộ",
+          "w": 79,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Phim Lẻ",
+          "w": 76,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "TV Shows",
+          "w": 89,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Thể Loại",
+          "w": 97,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Quốc Gia",
+          "w": 105,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Năm",
+          "w": 73,
+          "h": 38
+        },
+        {
+          "tag": "INPUT",
+          "name": "Tìm kiếm phim hoặc diễn viên",
+          "w": 226,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 1: Phim Kiểm Thử Trình Phát HL",
+          "w": 32,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 2: VisionQuest",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 3: Võ Sĩ Đường Phố",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 4: Người Nhện: Khởi Đầu Mới",
+          "w": 28,
+          "h": 44
+        }
+      ],
+      "unlabeledCount": 0,
+      "unlabeledSample": [],
+      "contrastFailCount": 0,
+      "contrastFailSample": [],
+      "purpleViolationCount": 0,
+      "purpleSample": [],
+      "tinyTextCount": 0,
+      "tinyTextSample": [],
+      "brokenImgsCount": 0,
+      "brokenImgsSample": [],
+      "missingAlt": 0,
+      "missingDims": 0,
+      "hasSkipLink": true,
+      "landmarks": {
+        "header": 1,
+        "nav": 2,
+        "main": 1,
+        "footer": 1
+      }
+    },
+    "tabletHome": {
+      "viewport": "tablet-home-768x1024",
+      "vw": 768,
+      "vh": 1024,
+      "overflowX": 0,
+      "h1Count": 1,
+      "headingSkips": [],
+      "under24Count": 0,
+      "under24Sample": [],
+      "under44Count": 33,
+      "under44Sample": [
+        {
+          "tag": "INPUT",
+          "name": "Tìm kiếm phim hoặc diễn viên",
+          "w": 226,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 1: Phim Kiểm Thử Trình Phát HL",
+          "w": 32,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 2: VisionQuest",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 3: Võ Sĩ Đường Phố",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 4: Người Nhện: Khởi Đầu Mới",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 5: The Odyssey",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Grid View",
+          "w": 101,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Table View",
+          "w": 107,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Xem thêm",
+          "w": 95,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Xem thêm",
+          "w": 95,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Xem thêm",
+          "w": 95,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Phim Bộ",
+          "w": 46,
+          "h": 32
+        }
+      ],
+      "unlabeledCount": 0,
+      "unlabeledSample": [],
+      "contrastFailCount": 0,
+      "contrastFailSample": [],
+      "purpleViolationCount": 0,
+      "purpleSample": [],
+      "tinyTextCount": 0,
+      "tinyTextSample": [],
+      "brokenImgsCount": 0,
+      "brokenImgsSample": [],
+      "missingAlt": 0,
+      "missingDims": 0,
+      "hasSkipLink": true,
+      "landmarks": {
+        "header": 1,
+        "nav": 2,
+        "main": 1,
+        "footer": 1
+      }
+    },
+    "mobileHome": {
+      "viewport": "mobile-home-390x844",
+      "vw": 390,
+      "vh": 844,
+      "overflowX": 0,
+      "h1Count": 1,
+      "headingSkips": [],
+      "under24Count": 0,
+      "under24Sample": [],
+      "under44Count": 29,
+      "under44Sample": [
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 1: Phim Kiểm Thử Trình Phát HL",
+          "w": 32,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 2: VisionQuest",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 3: Võ Sĩ Đường Phố",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 4: Người Nhện: Khởi Đầu Mới",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "BUTTON",
+          "name": "Tới slide 5: The Odyssey",
+          "w": 28,
+          "h": 44
+        },
+        {
+          "tag": "A",
+          "name": "Xem thêm",
+          "w": 95,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Xem thêm",
+          "w": 95,
+          "h": 38
+        },
+        {
+          "tag": "A",
+          "name": "Phim Bộ",
+          "w": 46,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Phim Lẻ",
+          "w": 44,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "TV Shows",
+          "w": 54,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Hoạt Hình",
+          "w": 55,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Phim Đã Lưu",
+          "w": 68,
+          "h": 32
+        }
+      ],
+      "unlabeledCount": 0,
+      "unlabeledSample": [],
+      "contrastFailCount": 0,
+      "contrastFailSample": [],
+      "purpleViolationCount": 0,
+      "purpleSample": [],
+      "tinyTextCount": 0,
+      "tinyTextSample": [],
+      "brokenImgsCount": 0,
+      "brokenImgsSample": [],
+      "missingAlt": 0,
+      "missingDims": 0,
+      "hasSkipLink": true,
+      "landmarks": {
+        "header": 1,
+        "nav": 2,
+        "main": 1,
+        "footer": 1
+      }
+    },
+    "mobileWatch": {
+      "viewport": "mobile-watch-390x844",
+      "vw": 390,
+      "vh": 844,
+      "overflowX": 0,
+      "h1Count": 1,
+      "headingSkips": [],
+      "under24Count": 0,
+      "under24Sample": [],
+      "under44Count": 22,
+      "under44Sample": [
+        {
+          "tag": "A",
+          "name": "Phim Bộ",
+          "w": 46,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Phim Lẻ",
+          "w": 44,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "TV Shows",
+          "w": 54,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Hoạt Hình",
+          "w": 55,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Phim Đã Lưu",
+          "w": 68,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Lịch Sử Xem",
+          "w": 67,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Hành Động",
+          "w": 177,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Tình Cảm",
+          "w": 177,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Cổ Trang",
+          "w": 177,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Tâm Lý",
+          "w": 177,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Hài Hước",
+          "w": 177,
+          "h": 32
+        },
+        {
+          "tag": "A",
+          "name": "Hoạt Hình",
+          "w": 177,
+          "h": 32
+        }
+      ],
+      "unlabeledCount": 0,
+      "unlabeledSample": [],
+      "contrastFailCount": 0,
+      "contrastFailSample": [],
+      "purpleViolationCount": 0,
+      "purpleSample": [],
+      "tinyTextCount": 0,
+      "tinyTextSample": [],
+      "brokenImgsCount": 0,
+      "brokenImgsSample": [],
+      "missingAlt": 0,
+      "missingDims": 0,
+      "hasSkipLink": true,
+      "landmarks": {
+        "header": 1,
+        "nav": 2,
+        "main": 1,
+        "footer": 1
+      }
+    }
+  },
+  "screenshots": [
+    {
+      "fileName": "phaseB_01_desktop_home_hero.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_01_desktop_home_hero.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_01_desktop_home_hero.png",
+      "caption": "Desktop 1440x900 Homepage Hero"
+    },
+    {
+      "fileName": "phaseB_02_desktop_catalog_filter.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_02_desktop_catalog_filter.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_02_desktop_catalog_filter.png",
+      "caption": "Desktop Catalog FilterBar & Grid"
+    },
+    {
+      "fileName": "phaseB_03_desktop_detail_single.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_03_desktop_detail_single.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_03_desktop_detail_single.png",
+      "caption": "Desktop Movie Detail (Single + Multi-Server)"
+    },
+    {
+      "fileName": "phaseB_04_desktop_detail_series.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_04_desktop_detail_series.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_04_desktop_detail_series.png",
+      "caption": "Desktop Series Detail (28 Episodes Grid)"
+    },
+    {
+      "fileName": "phaseB_07_desktop_player_4tab_settings.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_07_desktop_player_4tab_settings.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_07_desktop_player_4tab_settings.png",
+      "caption": "Desktop Video Player 4-Tab Settings Menu"
+    },
+    {
+      "fileName": "phaseB_08_desktop_player_fx_tab.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_08_desktop_player_fx_tab.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_08_desktop_player_fx_tab.png",
+      "caption": "Desktop Player Advanced Audio & Color Filter Tab"
+    },
+    {
+      "fileName": "phaseB_09_desktop_player_stats_health.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_09_desktop_player_stats_health.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_09_desktop_player_stats_health.png",
+      "caption": "Desktop Player Stats for Nerds & Stream Health"
+    },
+    {
+      "fileName": "phaseB_10_desktop_player_shortcuts_dialog.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_10_desktop_player_shortcuts_dialog.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_10_desktop_player_shortcuts_dialog.png",
+      "caption": "Desktop Player Keyboard Shortcuts Native Dialog"
+    },
+    {
+      "fileName": "phaseB_11_tablet_home_768x1024.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_11_tablet_home_768x1024.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_11_tablet_home_768x1024.png",
+      "caption": "Tablet 768x1024 Homepage & Header"
+    },
+    {
+      "fileName": "phaseB_12_mobile_home_390x844.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_12_mobile_home_390x844.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_12_mobile_home_390x844.png",
+      "caption": "Mobile 390x844 Home & Bottom Nav"
+    },
+    {
+      "fileName": "phaseB_13_mobile_watch_player.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_13_mobile_watch_player.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_13_mobile_watch_player.png",
+      "caption": "Mobile 390x844 Watch Player Unclipped Controls"
+    },
+    {
+      "fileName": "phaseB_14_mobile_player_settings_sheet.png",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/88b173d8-3b05-414a-8144-73ba37d4d3ca/phaseB_14_mobile_player_settings_sheet.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_web_player/phaseB_14_mobile_player_settings_sheet.png",
+      "caption": "Mobile 390x844 Player Settings Sheet"
+    }
+  ],
+  "consoleErrors": [
+    "[desktop] Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[player] Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "[player] Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "[player] Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "[player] Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ],
+  "pageErrors": [],
+  "backendBinary": "/Users/kuminhdey/Downloads/webproxy/target/release/webproxy_backend",
+  "dbShaAfter": {
+    "moviesDb": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76",
+    "film4kDb": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "dbIntact": true
+}

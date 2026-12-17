@@ -1,0 +1,11 @@
+{"id":1,"level":"success","message":"Đăng nhập phiên quản trị thành công (HttpOnly Session).","timestamp":"2026-12-17 05:55:19"}
+{"id":2,"level":"info","message":"Đang xóa cache M3U8 của phim: arsenal-military-academy...","timestamp":"2026-12-17 05:55:25"}
+{"id":3,"level":"error","message":"Lỗi xóa cache arsenal-military-academy: Simulated EACCES disk failure","timestamp":"2026-12-17 05:55:25"}
+{"id":4,"level":"info","message":"Đang xóa cache M3U8 của phim: arsenal-military-academy...","timestamp":"2026-12-17 05:55:25"}
+{"id":5,"level":"success","message":"Đã xóa cache M3U8 cho phim: arsenal-military-academy","timestamp":"2026-12-17 05:55:25"}
+{"id":6,"level":"warn","message":"Lệnh: Xóa toàn bộ thư mục cache playlist M3U8...","timestamp":"2026-12-17 05:55:26"}
+{"id":7,"level":"success","message":"Đã dọn sạch toàn bộ cache M3U8 (1 thư mục đã xóa).","timestamp":"2026-12-17 05:55:26"}
+{"id":8,"level":"success","message":"Đã thêm phim mới \"Phim Kiểm Thử Phase B\" (bo-film-phase-b-test-2026)","timestamp":"2026-12-17 05:55:39"}
+{"id":9,"level":"success","message":"Đã cập nhật phim \"Phim Kiểm Thử Phase B Updated\" (bo-film-phase-b-test-2026)","timestamp":"2026-12-17 05:55:41"}
+{"id":10,"level":"warn","message":"Đang xóa phim khỏi cơ sở dữ liệu: bo-film-phase-b-test-2026...","timestamp":"2026-12-17 05:55:41"}
+{"id":11,"level":"success","message":"Đã xóa phim \"Phim Kiểm Thử Phase B Updated\" (bo-film-phase-b-test-2026) khỏi kho dữ liệu.","timestamp":"2026-12-17 05:55:41"}

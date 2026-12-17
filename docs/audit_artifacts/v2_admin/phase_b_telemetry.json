@@ -1,0 +1,733 @@
+{
+  "phase": "phase_b_after_optimization",
+  "timestamp": "2026-12-17T05:55:14.067Z",
+  "gitHead": "856b3fc",
+  "backendBin": "/Users/kuminhdey/Downloads/webproxy/target/release/webproxy_backend",
+  "port": 18102,
+  "dbIntegrity": {
+    "before": {
+      "moviesDb": {
+        "exists": true,
+        "size": 475136,
+        "mtimeMs": 1793161156612.8342,
+        "sha256": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76"
+      },
+      "film4kDb": {
+        "exists": true,
+        "size": 0,
+        "mtimeMs": 1792900304734.5708,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "after": {
+      "moviesDb": {
+        "exists": true,
+        "size": 475136,
+        "mtimeMs": 1793161156612.8342,
+        "sha256": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76"
+      },
+      "film4kDb": {
+        "exists": true,
+        "size": 0,
+        "mtimeMs": 1792900304734.5708,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "intact": true
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+  ],
+  "pageErrors": [],
+  "screenshots": [
+    {
+      "name": "login_desktop",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_01_login_desktop_1440x900.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_01_login_desktop_1440x900.png",
+      "caption": "Phase B admin login gate desktop 1440x900"
+    },
+    {
+      "name": "dashboard_desktop",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_02_dashboard_desktop_1440x900.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_02_dashboard_desktop_1440x900.png",
+      "caption": "Phase B admin dashboard desktop 1440x900"
+    },
+    {
+      "name": "error_toast_500",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_03_error_toast_500_desktop.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_03_error_toast_500_desktop.png",
+      "caption": "Phase B red error toast on simulated 500"
+    },
+    {
+      "name": "terminal_filters",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_04_terminal_filters_desktop_1440x900.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_04_terminal_filters_desktop_1440x900.png",
+      "caption": "Phase B terminal log level filters desktop"
+    },
+    {
+      "name": "dashboard_tablet",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_05_dashboard_tablet_768x1024.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_05_dashboard_tablet_768x1024.png",
+      "caption": "Phase B admin dashboard tablet 768x1024"
+    },
+    {
+      "name": "dashboard_mobile",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_06_dashboard_mobile_390x844.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_06_dashboard_mobile_390x844.png",
+      "caption": "Phase B mobile 390x844 toast cleanly below header"
+    },
+    {
+      "name": "mobile_cards",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_07_mobile_cards_390x844.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_07_mobile_cards_390x844.png",
+      "caption": "Phase B mobile 390x844 stacked movie cards"
+    },
+    {
+      "name": "rate_limit_429",
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_b_08_rate_limit_429_desktop.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_b_08_rate_limit_429_desktop.png",
+      "caption": "Phase B brute force 429 lockout alert"
+    }
+  ],
+  "performance": {
+    "adminLoginCold1440": {
+      "url": "http://127.0.0.1:18102/admin",
+      "wallMs": 3661,
+      "navigationCount": 1,
+      "swReloadDetected": false,
+      "ttfb": 1.2,
+      "domContentLoaded": 47.6,
+      "loadEventEnd": 47.8,
+      "fcp": 64,
+      "lcp": 436,
+      "cls": 0.0001,
+      "docEncodedBytes": 3380,
+      "docDecodedBytes": 10544,
+      "docContentEncoding": "br",
+      "docCacheControl": "no-cache",
+      "jsBundleCount": 4,
+      "jsBytesTransferred": 125766,
+      "jsBytesEncoded": 124566,
+      "jsBytesDecoded": 453935,
+      "cssBytesTransferred": 11781,
+      "cssBytesEncoded": 11481,
+      "cssBytesDecoded": 67554,
+      "totalEncodedBytes": 152267,
+      "totalDecodedBytes": 551023,
+      "hasLocalCompression": true,
+      "localCompressedCount": 6,
+      "localTransferCount": 8,
+      "jsAssets": [
+        {
+          "url": "/assets/index-BwB4d6Sr.js",
+          "transferSize": 24573,
+          "encodedBytes": 24273,
+          "decodedBytes": 92516,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/vendor-icons-BfkaU2rA.js",
+          "transferSize": 8185,
+          "encodedBytes": 7885,
+          "decodedBytes": 38986,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/vendor-react-DxjxL5Y6.js",
+          "transferSize": 70095,
+          "encodedBytes": 69795,
+          "decodedBytes": 223191,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/AdminDashboard-C6KwPQXF.js",
+          "transferSize": 22913,
+          "encodedBytes": 22613,
+          "decodedBytes": 99242,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        }
+      ]
+    },
+    "adminDashboardWarm1440": {
+      "url": "http://127.0.0.1:18102/admin",
+      "wallMs": 1904,
+      "navigationCount": 1,
+      "swReloadDetected": false,
+      "ttfb": 2.7,
+      "domContentLoaded": 52.4,
+      "loadEventEnd": 52.6,
+      "fcp": 56,
+      "lcp": 396,
+      "cls": 0.0003,
+      "docEncodedBytes": 10544,
+      "docDecodedBytes": 10544,
+      "docContentEncoding": "br",
+      "docCacheControl": "no-cache",
+      "jsBundleCount": 4,
+      "jsBytesTransferred": 0,
+      "jsBytesEncoded": 453935,
+      "jsBytesDecoded": 453935,
+      "cssBytesTransferred": 0,
+      "cssBytesEncoded": 67554,
+      "cssBytesDecoded": 67554,
+      "totalEncodedBytes": 599405,
+      "totalDecodedBytes": 613469,
+      "hasLocalCompression": true,
+      "localCompressedCount": 9,
+      "localTransferCount": 10,
+      "jsAssets": [
+        {
+          "url": "/assets/index-BwB4d6Sr.js",
+          "transferSize": 0,
+          "encodedBytes": 92516,
+          "decodedBytes": 92516,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/vendor-icons-BfkaU2rA.js",
+          "transferSize": 0,
+          "encodedBytes": 38986,
+          "decodedBytes": 38986,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/vendor-react-DxjxL5Y6.js",
+          "transferSize": 0,
+          "encodedBytes": 223191,
+          "decodedBytes": 223191,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        },
+        {
+          "url": "/assets/AdminDashboard-C6KwPQXF.js",
+          "transferSize": 0,
+          "encodedBytes": 99242,
+          "decodedBytes": 99242,
+          "contentEncoding": "br",
+          "cacheControl": "public, max-age=31536000, immutable",
+          "status": 200
+        }
+      ]
+    },
+    "adminApiTelemetry": {
+      "statsStatus": 200,
+      "statsMs": 12.3,
+      "statsCacheControl": "no-store, private",
+      "statsContentEncoding": "br",
+      "moviesStatus": 200,
+      "moviesMs": 2,
+      "moviesCacheControl": "no-store, private",
+      "moviesContentEncoding": "br",
+      "totalMovies": 47
+    }
+  },
+  "admFixVerifications": {
+    "adm03Headers": {
+      "adminHtml": {
+        "status": 200,
+        "contentEncoding": "br",
+        "cacheControl": "no-cache"
+      },
+      "adminJsChunk": {
+        "file": "AdminDashboard-C6KwPQXF.js",
+        "status": 200,
+        "contentEncoding": "br",
+        "cacheControl": "public, max-age=31536000, immutable"
+      }
+    },
+    "adm02SwFirstVisitGuard": {
+      "navigationCount": 1,
+      "swReloadDetected": false,
+      "jsBundleCount": 4,
+      "jsBytesEncoded": 124566,
+      "jsBytesDecoded": 453935,
+      "pass": true
+    },
+    "adm06NoDoubleStatsOnLogin": {
+      "statsCallsDuringLogin": 1,
+      "pass": true,
+      "hasRawTokenInStorage": false,
+      "cookieHttpOnly": true,
+      "cookieSameSite": "Strict"
+    },
+    "adm03AdminApiNoStore": {
+      "statsCacheControl": "no-store, private",
+      "moviesCacheControl": "no-store, private",
+      "pass": true
+    },
+    "adm04TerminalLogFilters": {
+      "filterButtonsInfo": [
+        {
+          "label": "Tất cả",
+          "w": 56,
+          "h": 44,
+          "ariaPressed": "true"
+        },
+        {
+          "label": "Info",
+          "w": 45,
+          "h": 44,
+          "ariaPressed": "false"
+        },
+        {
+          "label": "Success",
+          "w": 71,
+          "h": 44,
+          "ariaPressed": "false"
+        },
+        {
+          "label": "Warn",
+          "w": 52,
+          "h": 44,
+          "ariaPressed": "false"
+        },
+        {
+          "label": "Error",
+          "w": 50,
+          "h": 44,
+          "ariaPressed": "false"
+        }
+      ],
+      "allButtonsGe44": true,
+      "totalLogLinesAll": 11,
+      "errorFilterPressed": "true",
+      "errorLogLineCount": 1,
+      "errorFilterOnlyErrors": true,
+      "successLogLineCount": 6,
+      "successFilterOnlySuccess": true,
+      "pass": true
+    },
+    "adm05DialogTabTrap": {
+      "confirmTabLoop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "confirmShiftTabLoop": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "crudTabLoop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "crudShiftTabLoop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "pass": true
+    },
+    "adm01MobileToastBelowHeader": {
+      "found": true,
+      "toastTop": 128,
+      "toastBottom": 189,
+      "headerHeight": 117,
+      "headerBottom": 117,
+      "clearancePx": 11,
+      "belowHeaderNoOverlap": true,
+      "toastClass": "fixed top-32 sm:top-20 right-4 z-50 max-w-[min(420px,calc(100vw-2rem))] rounded-xl border px-4 py-2.5 shadow-2xl backdrop-blur-md flex items-center gap-3 text-sm font-medium transition-opacity motion-reduce:transition-none bg-[#0a170a]/95 border-lime-400/40 text-[#f4fbf0]",
+      "pass": true
+    },
+    "adm07NoRawBackticks": {
+      "dashboardDesktopBackticks": 0,
+      "modalBackticks": 0,
+      "pass": true
+    }
+  },
+  "checks": {
+    "authAndStats": {
+      "unauthStatsStatus": 401,
+      "emptySubmitAlert": "Vui lòng nhập mật khẩu quản trị",
+      "eyeTogglePass44": true,
+      "eyeToggleTypes": {
+        "typeRevealed": "text",
+        "typeMasked": "password"
+      },
+      "wrongPassAlert": "Invalid admin password",
+      "cookieHttpOnly": true,
+      "cookieSameSite": "Strict",
+      "reloadPersisted": true,
+      "clockIsolation": {
+        "ok": true,
+        "t0": "12:55:21",
+        "t1": "12:55:23",
+        "tbodyMutations": 0
+      },
+      "dbSizeBytes": 619296,
+      "dbSizePositive": true,
+      "cachedM3u8Count": 2,
+      "hasHourlyCopy": true
+    },
+    "operations": {
+      "seededCachedBadge": true,
+      "desktopErrorToast": {
+        "found": true,
+        "role": "alert",
+        "text": "Simulated EACCES disk failure",
+        "isRed": true,
+        "isFalseGreen": false,
+        "toastTop": 80,
+        "headerBottom": 64,
+        "belowHeader": true
+      },
+      "perMovieClearSuccess": true,
+      "globalClearRemainingDirs": 0,
+      "invalidMode400": true,
+      "latestTrigger200": true,
+      "disabledWhileRunning": [
+        {
+          "text": "Crawler đang chạy...",
+          "disabled": true,
+          "opacity": "0.5"
+        },
+        {
+          "text": "Quét Cập Nhật Phim Mới",
+          "disabled": true,
+          "opacity": "0.5"
+        },
+        {
+          "text": "Làm Mới Bắt Buộc (Force)",
+          "disabled": true,
+          "opacity": "0.5"
+        },
+        {
+          "text": "Nạp Trước Dữ Liệu Phim Hot",
+          "disabled": true,
+          "opacity": "0.5"
+        },
+        {
+          "text": "Dừng Crawler",
+          "disabled": false,
+          "opacity": "1"
+        },
+        {
+          "text": "Xóa Toàn Bộ Cache M3U8",
+          "disabled": false,
+          "opacity": "1"
+        }
+      ],
+      "sortResults": {
+        "year": [
+          "VisionQuest",
+          "Võ Sĩ Đường Phố",
+          "Người Nhện: Khởi Đầu Mới"
+        ],
+        "score": [
+          "Phim Lẻ Kiểm Thử 29",
+          "Phim Bộ Kiểm Thử 24",
+          "Phim Lẻ Kiểm Thử 19"
+        ],
+        "name_asc": [
+          "Công Viên Kỷ Jura",
+          "Ham Muốn Cháy Bỏng",
+          "Hope: Vùng Tử Địa"
+        ],
+        "latest": [
+          "Võ Sĩ Đường Phố",
+          "The Odyssey",
+          "VisionQuest"
+        ]
+      },
+      "paginationBackPersisted": true,
+      "crudSlugErr": "Slug chỉ được gồm chữ thường (a-z), chữ số (0-9) và dấu gạch ngang (-).",
+      "crudCreateEditDeletePass": true,
+      "exportedLineCount": 11,
+      "exportedValidJsonl": true
+    },
+    "logoutAndRateLimit": {
+      "postLogout401Count": 0,
+      "bruteStatuses": [
+        {
+          "attempt": 1,
+          "status": 401,
+          "retryAfter": null
+        },
+        {
+          "attempt": 2,
+          "status": 401,
+          "retryAfter": null
+        },
+        {
+          "attempt": 3,
+          "status": 401,
+          "retryAfter": null
+        },
+        {
+          "attempt": 4,
+          "status": 401,
+          "retryAfter": null
+        },
+        {
+          "attempt": 5,
+          "status": 401,
+          "retryAfter": null
+        },
+        {
+          "attempt": 6,
+          "status": 429,
+          "retryAfter": "900"
+        }
+      ],
+      "hit429": true,
+      "lockoutText": "Quá nhiều lần thử đăng nhập thất bại. Vui lòng thử lại sau 15 phút."
+    }
+  },
+  "responsiveAudits": {
+    "loginDesktop": {
+      "label": "login_desktop_1440x900",
+      "viewport": {
+        "vw": 1440,
+        "vh": 900
+      },
+      "horizontalOverflowPx": 0,
+      "purpleCount": 0,
+      "emojiCount": 0,
+      "macosDotCount": 0,
+      "backtickCount": 0,
+      "backtickHits": [],
+      "contrastChecked": 7,
+      "contrastFailureCount": 0,
+      "contrastFailures": [],
+      "interactiveCount": 4,
+      "touchFailures44Count": 0,
+      "touchFailures44": [],
+      "mobileSmallInputs": [],
+      "unnamedControls": [],
+      "headerHeight": null,
+      "headerBottom": null,
+      "headerBg": null,
+      "statCards": [],
+      "desktopTableVisible": false,
+      "mobileCardsVisible": false,
+      "mobileCardCount": 0
+    },
+    "dashboardDesktop": {
+      "label": "dashboard_desktop_1440x900",
+      "viewport": {
+        "vw": 1440,
+        "vh": 900
+      },
+      "horizontalOverflowPx": 0,
+      "purpleCount": 0,
+      "emojiCount": 0,
+      "macosDotCount": 0,
+      "backtickCount": 0,
+      "backtickHits": [],
+      "contrastChecked": 406,
+      "contrastFailureCount": 0,
+      "contrastFailures": [],
+      "interactiveCount": 141,
+      "touchFailures44Count": 0,
+      "touchFailures44": [],
+      "mobileSmallInputs": [],
+      "unnamedControls": [],
+      "headerHeight": 64,
+      "headerBottom": 64,
+      "headerBg": "rgba(6, 11, 5, 0.92)",
+      "statCards": [
+        {
+          "index": 1,
+          "width": 250,
+          "height": 217,
+          "overflowsViewport": false
+        },
+        {
+          "index": 2,
+          "width": 250,
+          "height": 217,
+          "overflowsViewport": false
+        },
+        {
+          "index": 3,
+          "width": 250,
+          "height": 217,
+          "overflowsViewport": false
+        },
+        {
+          "index": 4,
+          "width": 250,
+          "height": 217,
+          "overflowsViewport": false
+        },
+        {
+          "index": 5,
+          "width": 250,
+          "height": 217,
+          "overflowsViewport": false
+        }
+      ],
+      "desktopTableVisible": true,
+      "mobileCardsVisible": false,
+      "mobileCardCount": 25
+    },
+    "dashboardTablet": {
+      "label": "dashboard_tablet_768x1024",
+      "viewport": {
+        "vw": 768,
+        "vh": 1024
+      },
+      "horizontalOverflowPx": 0,
+      "purpleCount": 0,
+      "emojiCount": 0,
+      "macosDotCount": 0,
+      "backtickCount": 0,
+      "backtickHits": [],
+      "contrastChecked": 404,
+      "contrastFailureCount": 0,
+      "contrastFailures": [],
+      "interactiveCount": 141,
+      "touchFailures44Count": 0,
+      "touchFailures44": [],
+      "mobileSmallInputs": [],
+      "unnamedControls": [],
+      "headerHeight": 64,
+      "headerBottom": 64,
+      "headerBg": "rgba(6, 11, 5, 0.92)",
+      "statCards": [
+        {
+          "index": 1,
+          "width": 352,
+          "height": 201,
+          "overflowsViewport": false
+        },
+        {
+          "index": 2,
+          "width": 352,
+          "height": 201,
+          "overflowsViewport": false
+        },
+        {
+          "index": 3,
+          "width": 352,
+          "height": 168,
+          "overflowsViewport": false
+        },
+        {
+          "index": 4,
+          "width": 352,
+          "height": 168,
+          "overflowsViewport": false
+        },
+        {
+          "index": 5,
+          "width": 352,
+          "height": 159,
+          "overflowsViewport": false
+        }
+      ],
+      "desktopTableVisible": true,
+      "mobileCardsVisible": false,
+      "mobileCardCount": 25
+    },
+    "dashboardMobile": {
+      "label": "dashboard_mobile_390x844",
+      "viewport": {
+        "vw": 390,
+        "vh": 844
+      },
+      "horizontalOverflowPx": 0,
+      "purpleCount": 0,
+      "emojiCount": 0,
+      "macosDotCount": 0,
+      "backtickCount": 0,
+      "backtickHits": [],
+      "contrastChecked": 368,
+      "contrastFailureCount": 0,
+      "contrastFailures": [],
+      "interactiveCount": 138,
+      "touchFailures44Count": 0,
+      "touchFailures44": [],
+      "mobileSmallInputs": [],
+      "unnamedControls": [],
+      "headerHeight": 117,
+      "headerBottom": 117,
+      "headerBg": "rgba(6, 11, 5, 0.92)",
+      "statCards": [
+        {
+          "index": 1,
+          "width": 358,
+          "height": 201,
+          "overflowsViewport": false
+        },
+        {
+          "index": 2,
+          "width": 358,
+          "height": 166,
+          "overflowsViewport": false
+        },
+        {
+          "index": 3,
+          "width": 358,
+          "height": 165,
+          "overflowsViewport": false
+        },
+        {
+          "index": 4,
+          "width": 358,
+          "height": 168,
+          "overflowsViewport": false
+        },
+        {
+          "index": 5,
+          "width": 358,
+          "height": 159,
+          "overflowsViewport": false
+        }
+      ],
+      "desktopTableVisible": false,
+      "mobileCardsVisible": true,
+      "mobileCardCount": 25
+    }
+  }
+}

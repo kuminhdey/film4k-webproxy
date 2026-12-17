@@ -1,0 +1,1032 @@
+{
+  "phase": "phase_a",
+  "startedAt": "2026-12-17T04:40:46.566Z",
+  "backendPort": 18102,
+  "preseededSlug": "street-fighter",
+  "dbIntegrityBefore": {
+    "moviesDb": {
+      "exists": true,
+      "size": 475136,
+      "mtimeMs": 1793161156612.8342,
+      "sha256": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76"
+    },
+    "film4kDb": {
+      "exists": true,
+      "size": 0,
+      "mtimeMs": 1792900304734.5708,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "consoleErrors": [
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:18102/xem-phim/v2-paginated-movie-05"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:18102/admin"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://127.0.0.1:18102/admin"
+    }
+  ],
+  "consoleWarnings": [],
+  "pageErrors": [],
+  "unexpectedNetworkErrors": [
+    {
+      "url": "/api/admin/crawler/trigger",
+      "status": 400,
+      "method": "POST"
+    },
+    {
+      "url": "/api/stream/v2-paginated-movie-05/master.m3u8",
+      "status": 404,
+      "method": "GET"
+    }
+  ],
+  "performance": {
+    "adminLoginLoad1440": {
+      "url": "http://127.0.0.1:18102/admin",
+      "wallMs": 2493,
+      "navigationCount": 2,
+      "swReloadDetected": true,
+      "ttfb": 1.7,
+      "domContentLoaded": 32.9,
+      "loadEventEnd": 33.8,
+      "fcp": 56,
+      "lcp": 84,
+      "cls": 0.0002,
+      "requestCount": 23,
+      "totalEncodedBytes": 1206304,
+      "totalDecodedBytes": 1141218,
+      "jsBundleCount": 8,
+      "jsBytesEncoded": 943134,
+      "jsBytesDecoded": 943134,
+      "cssBytesEncoded": 148268,
+      "hasLocalCompression": false,
+      "localCompressedCount": 0,
+      "localTransferCount": 18,
+      "jsAssets": [
+        {
+          "url": "/assets/vendor-icons-9TbnVD77.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 38986,
+          "decodedBytes": 38986
+        },
+        {
+          "url": "/assets/index-SLk2UZQP.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 111475,
+          "decodedBytes": 111475
+        },
+        {
+          "url": "/assets/vendor-react-CAH2-Xdv.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 223223,
+          "decodedBytes": 223223
+        },
+        {
+          "url": "/assets/AdminDashboard-BlpVJ6Vr.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 97883,
+          "decodedBytes": 97883
+        },
+        {
+          "url": "/assets/index-SLk2UZQP.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 111475,
+          "decodedBytes": 111475
+        },
+        {
+          "url": "/assets/vendor-icons-9TbnVD77.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 38986,
+          "decodedBytes": 38986
+        },
+        {
+          "url": "/assets/vendor-react-CAH2-Xdv.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 223223,
+          "decodedBytes": 223223
+        },
+        {
+          "url": "/assets/AdminDashboard-BlpVJ6Vr.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 97883,
+          "decodedBytes": 97883
+        }
+      ],
+      "docHeaders": {
+        "url": "/admin",
+        "type": "document",
+        "status": 200,
+        "contentEncoding": null,
+        "cacheControl": null,
+        "serverTiming": null,
+        "encodedBytes": 5172,
+        "decodedBytes": 5172
+      }
+    },
+    "adminDashboardLoad1440": {
+      "url": "http://127.0.0.1:18102/admin",
+      "wallMs": 2446,
+      "navigationCount": 1,
+      "swReloadDetected": false,
+      "ttfb": 1.7,
+      "domContentLoaded": 73.3,
+      "loadEventEnd": 73.6,
+      "fcp": 68,
+      "lcp": 184,
+      "cls": 0.0002,
+      "requestCount": 23,
+      "totalEncodedBytes": 989430,
+      "totalDecodedBytes": 578719,
+      "jsBundleCount": 4,
+      "jsBytesEncoded": 471567,
+      "jsBytesDecoded": 471567,
+      "cssBytesEncoded": 74134,
+      "hasLocalCompression": false,
+      "localCompressedCount": 0,
+      "localTransferCount": 13,
+      "jsAssets": [
+        {
+          "url": "/assets/vendor-icons-9TbnVD77.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 38986,
+          "decodedBytes": 38986
+        },
+        {
+          "url": "/assets/index-SLk2UZQP.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 111475,
+          "decodedBytes": 111475
+        },
+        {
+          "url": "/assets/vendor-react-CAH2-Xdv.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 223223,
+          "decodedBytes": 223223
+        },
+        {
+          "url": "/assets/AdminDashboard-BlpVJ6Vr.js",
+          "type": "script",
+          "status": 200,
+          "contentEncoding": null,
+          "cacheControl": null,
+          "serverTiming": null,
+          "encodedBytes": 97883,
+          "decodedBytes": 97883
+        }
+      ],
+      "docHeaders": {
+        "url": "/admin",
+        "type": "document",
+        "status": 200,
+        "contentEncoding": null,
+        "cacheControl": null,
+        "serverTiming": null,
+        "encodedBytes": 5172,
+        "decodedBytes": 5172
+      }
+    }
+  },
+  "authAndSecurity": {
+    "emptyAlertText": "Vui lòng nhập mật khẩu quản trị",
+    "wrongPassAlertText": "Invalid admin password",
+    "eyeToggleSizePx": {
+      "width": 44,
+      "height": 44
+    },
+    "eyeToggleRevealsPassword": true,
+    "loginHttpStatus": 200,
+    "sessionCookiePresent": true,
+    "sessionCookieHttpOnly": true,
+    "sessionCookieSameSite": "Strict",
+    "sessionCookiePath": "/api/admin",
+    "loginSetCookieHeaderPresent": true,
+    "storageTokens": {
+      "sessionStorageKeys": [
+        "bofilm_admin_table_state",
+        "bofilm_admin_authenticated"
+      ],
+      "rawTokenInSessionStorage": false,
+      "sessionFlagInSessionStorage": "1",
+      "rawTokenInLocalStorage": false
+    },
+    "persistedAfterReload": true,
+    "postLogout401ErrorsCount": 0,
+    "postLogout401Errors": [],
+    "bruteForceRateLimit": [
+      {
+        "attempt": 1,
+        "status": 401,
+        "retryAfter": null
+      },
+      {
+        "attempt": 2,
+        "status": 401,
+        "retryAfter": null
+      },
+      {
+        "attempt": 3,
+        "status": 401,
+        "retryAfter": null
+      },
+      {
+        "attempt": 4,
+        "status": 401,
+        "retryAfter": null
+      },
+      {
+        "attempt": 5,
+        "status": 401,
+        "retryAfter": null
+      },
+      {
+        "attempt": 6,
+        "status": 429,
+        "retryAfter": "900"
+      }
+    ]
+  },
+  "dashboardTelemetry": {
+    "dbSizeBytes": 574048,
+    "diskHuman": "560.68 KB",
+    "totalMovies": 17,
+    "cachedM3u8Count": 1,
+    "clockAndRowIsolation": {
+      "clockVisibleDesktop": true,
+      "initialClockText": "11:40:58",
+      "afterClockText": "11:41:01",
+      "clockTicked": true,
+      "tbodyMutationCountDuringClockTick": 0
+    },
+    "dashboardCardsAudit": {
+      "has1HourCopy": true,
+      "cardRects": [
+        {
+          "idx": 1,
+          "top": 168,
+          "left": 64,
+          "width": 250,
+          "height": 217
+        },
+        {
+          "idx": 2,
+          "top": 168,
+          "left": 330,
+          "width": 250,
+          "height": 217
+        },
+        {
+          "idx": 3,
+          "top": 168,
+          "left": 595,
+          "width": 250,
+          "height": 217
+        },
+        {
+          "idx": 4,
+          "top": 168,
+          "left": 861,
+          "width": 250,
+          "height": 217
+        },
+        {
+          "idx": 5,
+          "top": 168,
+          "left": 1126,
+          "width": 250,
+          "height": 217
+        }
+      ],
+      "cachedSlugFoundInTable": true,
+      "cachedRowHasBadge": true
+    }
+  },
+  "crawlerAndCacheOps": {
+    "invalidModeStatus": 400,
+    "invalidModeBody": {
+      "error": "Unsupported crawler mode",
+      "success": false
+    },
+    "modalFocusAudit": {
+      "dialogOpen": true,
+      "activeInsideDialog": true,
+      "focusableCount": 2
+    },
+    "tabLoopCheck": [
+      true,
+      false,
+      true,
+      true
+    ],
+    "closedOnCancel": true,
+    "fullTriggerStatus": 200,
+    "latestTriggerStatus": 200,
+    "latestReqBody": {
+      "mode": "latest"
+    },
+    "warmupStatus": 200,
+    "runningDisabledAudit": [
+      {
+        "text": "Crawler đang chạy...",
+        "disabled": true,
+        "opacity": "0.5",
+        "cursor": "not-allowed"
+      },
+      {
+        "text": "Quét Cập Nhật Phim Mới",
+        "disabled": true,
+        "opacity": "0.5",
+        "cursor": "not-allowed"
+      },
+      {
+        "text": "Làm Mới Bắt Buộc (Force)",
+        "disabled": true,
+        "opacity": "0.5",
+        "cursor": "not-allowed"
+      },
+      {
+        "text": "Nạp Trước Dữ Liệu Phim Hot",
+        "disabled": true,
+        "opacity": "0.5",
+        "cursor": "not-allowed"
+      },
+      {
+        "text": "Dừng Crawler",
+        "disabled": false,
+        "opacity": "1",
+        "cursor": "pointer"
+      },
+      {
+        "text": "Xóa Toàn Bộ Cache M3U8",
+        "disabled": false,
+        "opacity": "1",
+        "cursor": "pointer"
+      }
+    ],
+    "errorToastAudit": {
+      "found": true,
+      "text": "Simulated EACCES disk failure",
+      "bgColor": "rgba(23, 10, 10, 0.95)",
+      "borderColor": "rgba(248, 113, 113, 0.45)",
+      "topPx": 80,
+      "headerBottomPx": 64,
+      "positionedBelowHeader": true,
+      "isFalsePositiveGreen": false
+    },
+    "perMovieCacheCleared": true,
+    "globalCacheClearedOnDisk": true
+  },
+  "crudAndTableOps": {
+    "sortResults": {
+      "Năm": {
+        "querySort": "year",
+        "status": 200,
+        "firstRowSample": "VisionQuestvisionquest"
+      },
+      "Điểm": {
+        "querySort": "score",
+        "status": 200,
+        "firstRowSample": "VisionQuestvisionquest"
+      },
+      "Tên A-Z": {
+        "querySort": "name_asc",
+        "status": 200,
+        "firstRowSample": "Công Viên Kỷ JuraJurassic Park • jurassic-park"
+      },
+      "Mới cập nhật": {
+        "querySort": "latest",
+        "status": 200,
+        "firstRowSample": "Võ Sĩ Đường PhốStreet Fighter • street-fighter"
+      }
+    },
+    "validationErrorsObserved": [
+      "Vui lòng nhập tên phim tiếng Việt.",
+      "Slug chỉ được gồm chữ thường (a-z), chữ số (0-9) và dấu gạch ngang (-)."
+    ],
+    "createStatus": 200,
+    "createdRowVisible": true,
+    "editStatus": 200,
+    "updatedRowContainsNewTitleAndYear": true,
+    "stillExistsAfterDeleteCancel": true,
+    "deleteStatus": 200,
+    "emptyAfterDelete": true,
+    "paginationPersistence": {
+      "page2LabelBeforeWatch": "Hiển thị trang 2 / 2 (Tổng cộng 47 phim)",
+      "urlBeforeWatch": "http://127.0.0.1:18102/admin?page=2",
+      "watchPath": "/xem-phim/v2-paginated-movie-05",
+      "pageLabelAfterBack": "Hiển thị trang 2 / 2 (Tổng cộng 47 phim)",
+      "urlAfterBack": "http://127.0.0.1:18102/admin?page=2",
+      "page2PersistedAfterBack": true
+    }
+  },
+  "terminalAndExportOps": {
+    "hasTerminal": true,
+    "hasLogLevelFilter": false,
+    "logLinesCount": 18,
+    "termOverflowX": false,
+    "logRectHeight": 240,
+    "termRectHeight": 303,
+    "exportedFilename": "admin-task-logs.jsonl",
+    "exportedLineCount": 18,
+    "firstExportValidJson": true
+  },
+  "responsiveAndTaste": {
+    "loginDesktop1440": {
+      "viewportLabel": "login_1440x900",
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "horizontalOverflowPx": 0,
+      "headings": [
+        {
+          "tag": "h1",
+          "text": "BơFilmAdmin"
+        }
+      ],
+      "landmarks": {
+        "header": 0,
+        "main": 1,
+        "nav": 0,
+        "footer": 0,
+        "dialog": 0
+      },
+      "interactiveCount": 4,
+      "undersizedTargetCount": 0,
+      "undersizedTargetsSample": [],
+      "unlabeledControls": [],
+      "mobileSmallInputs": [],
+      "sub12PxCount": 0,
+      "sub12PxSample": [],
+      "violetCount": 0,
+      "violetSample": [],
+      "emojiCount": 0,
+      "emojiSample": [],
+      "macWindowDotsCount": 0,
+      "contrastFailureCount": 0,
+      "contrastFailuresSample": [],
+      "bodyFontFamily": "\"Plus Jakarta Sans\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, sans-serif"
+    },
+    "dashboardDesktop1440": {
+      "viewportLabel": "dashboard_1440x900",
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "scrollWidth": 1440,
+      "scrollHeight": 3469,
+      "horizontalOverflowPx": 0,
+      "headings": [
+        {
+          "tag": "h1",
+          "text": "Bảng Điều Khiển Quản Trị"
+        },
+        {
+          "tag": "h2",
+          "text": "Tiến Trình Job Crawler"
+        },
+        {
+          "tag": "h2",
+          "text": "Trung Tâm Điều Khiển Crawler & Cache M3U8"
+        },
+        {
+          "tag": "h2",
+          "text": "Nhật Ký Tác Vụ Máy Chủ (SQLite History)"
+        },
+        {
+          "tag": "h2",
+          "text": "Quản Lý Danh Sách Phim & Cache M3U8"
+        },
+        {
+          "tag": "h3",
+          "text": "Võ Sĩ Đường Phố"
+        },
+        {
+          "tag": "h3",
+          "text": "The Odyssey"
+        },
+        {
+          "tag": "h3",
+          "text": "VisionQuest"
+        },
+        {
+          "tag": "h3",
+          "text": "Trái Tim Quái Thú"
+        },
+        {
+          "tag": "h3",
+          "text": "Điềm Báo"
+        },
+        {
+          "tag": "h3",
+          "text": "Vùng Đất Quỷ Dữ"
+        },
+        {
+          "tag": "h3",
+          "text": "Ham Muốn Cháy Bỏng"
+        },
+        {
+          "tag": "h3",
+          "text": "Hope: Vùng Tử Địa"
+        },
+        {
+          "tag": "h3",
+          "text": "Người Nhện: Khởi Đầu Mới"
+        },
+        {
+          "tag": "h3",
+          "text": "Thế Giới Khủng Long"
+        },
+        {
+          "tag": "h3",
+          "text": "Công Viên Kỷ Jura"
+        },
+        {
+          "tag": "h3",
+          "text": "Hoán Vũ"
+        },
+        {
+          "tag": "h3",
+          "text": "Hậu Cung Chân Hoàn Truyện"
+        },
+        {
+          "tag": "h3",
+          "text": "Học Viện Quân Sự Liệt Hỏa"
+        },
+        {
+          "tag": "h3",
+          "text": "Thủy Long Ngâm"
+        },
+        {
+          "tag": "h3",
+          "text": "Hãy Để Tôi Tỏa Sáng"
+        },
+        {
+          "tag": "h3",
+          "text": "Hắc Dạ Cáo Bạch"
+        }
+      ],
+      "landmarks": {
+        "header": 1,
+        "main": 1,
+        "nav": 0,
+        "footer": 0,
+        "dialog": 0
+      },
+      "interactiveCount": 102,
+      "undersizedTargetCount": 0,
+      "undersizedTargetsSample": [],
+      "unlabeledControls": [],
+      "mobileSmallInputs": [],
+      "sub12PxCount": 0,
+      "sub12PxSample": [],
+      "violetCount": 0,
+      "violetSample": [],
+      "emojiCount": 0,
+      "emojiSample": [],
+      "macWindowDotsCount": 0,
+      "contrastFailureCount": 0,
+      "contrastFailuresSample": [],
+      "bodyFontFamily": "\"Plus Jakarta Sans\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, sans-serif"
+    },
+    "dashboardTablet768": {
+      "viewportLabel": "dashboard_768x1024",
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "scrollWidth": 768,
+      "scrollHeight": 4991,
+      "horizontalOverflowPx": 0,
+      "headings": [
+        {
+          "tag": "h1",
+          "text": "Bảng Điều Khiển Quản Trị"
+        },
+        {
+          "tag": "h2",
+          "text": "Tiến Trình Job Crawler"
+        },
+        {
+          "tag": "h2",
+          "text": "Trung Tâm Điều Khiển Crawler & Cache M3U8"
+        },
+        {
+          "tag": "h2",
+          "text": "Nhật Ký Tác Vụ Máy Chủ (SQLite History)"
+        },
+        {
+          "tag": "h2",
+          "text": "Quản Lý Danh Sách Phim & Cache M3U8"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 30"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 29"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 28"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 27"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 26"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 25"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 24"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 23"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 22"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 21"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 20"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 19"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 18"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 17"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 16"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 15"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 14"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 13"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 12"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 11"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 10"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 9"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 8"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 7"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 6"
+        }
+      ],
+      "landmarks": {
+        "header": 1,
+        "main": 1,
+        "nav": 0,
+        "footer": 0,
+        "dialog": 0
+      },
+      "interactiveCount": 136,
+      "undersizedTargetCount": 0,
+      "undersizedTargetsSample": [],
+      "unlabeledControls": [],
+      "mobileSmallInputs": [],
+      "sub12PxCount": 0,
+      "sub12PxSample": [],
+      "violetCount": 0,
+      "violetSample": [],
+      "emojiCount": 0,
+      "emojiSample": [],
+      "macWindowDotsCount": 0,
+      "contrastFailureCount": 0,
+      "contrastFailuresSample": [],
+      "bodyFontFamily": "\"Plus Jakarta Sans\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, sans-serif",
+      "headerHeight": 64,
+      "card1Rect": {
+        "width": 352,
+        "height": 201
+      }
+    },
+    "dashboardMobile390": {
+      "viewportLabel": "dashboard_390x844",
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 9884,
+      "horizontalOverflowPx": 0,
+      "headings": [
+        {
+          "tag": "h1",
+          "text": "Bảng Điều Khiển Quản Trị"
+        },
+        {
+          "tag": "h2",
+          "text": "Tiến Trình Job Crawler"
+        },
+        {
+          "tag": "h2",
+          "text": "Trung Tâm Điều Khiển Crawler & Cache M3U8"
+        },
+        {
+          "tag": "h2",
+          "text": "Nhật Ký Tác Vụ Máy Chủ (SQLite History)"
+        },
+        {
+          "tag": "h2",
+          "text": "Quản Lý Danh Sách Phim & Cache M3U8"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 30"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 29"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 28"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 27"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 26"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 25"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 24"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 23"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 22"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 21"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 20"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 19"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 18"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 17"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 16"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 15"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 14"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 13"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 12"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 11"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 10"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 9"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 8"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 7"
+        },
+        {
+          "tag": "h3",
+          "text": "Phim Phân Trang Số 6"
+        }
+      ],
+      "landmarks": {
+        "header": 1,
+        "main": 1,
+        "nav": 0,
+        "footer": 0,
+        "dialog": 0
+      },
+      "interactiveCount": 133,
+      "undersizedTargetCount": 0,
+      "undersizedTargetsSample": [],
+      "unlabeledControls": [],
+      "mobileSmallInputs": [],
+      "sub12PxCount": 0,
+      "sub12PxSample": [],
+      "violetCount": 0,
+      "violetSample": [],
+      "emojiCount": 0,
+      "emojiSample": [],
+      "macWindowDotsCount": 0,
+      "contrastFailureCount": 0,
+      "contrastFailuresSample": [],
+      "bodyFontFamily": "\"Plus Jakarta Sans\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, sans-serif",
+      "mobileListAudit": {
+        "desktopTableHidden": true,
+        "mobileListVisible": true,
+        "mobileCardCount": 25,
+        "firstCardWidth": 324
+      }
+    }
+  },
+  "screenshots": {
+    "loginDesktop": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_01_login_desktop_1440x900.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_01_login_desktop_1440x900.png"
+    },
+    "dashboardDesktop": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_02_dashboard_desktop_1440x900.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_02_dashboard_desktop_1440x900.png"
+    },
+    "errorToast500": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_03_error_toast_500_desktop.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_03_error_toast_500_desktop.png"
+    },
+    "createModalValidation": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_04_crud_modal_validation.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_04_crud_modal_validation.png"
+    },
+    "dashboardTablet": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_05_dashboard_tablet_768x1024.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_05_dashboard_tablet_768x1024.png"
+    },
+    "dashboardMobile": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_06_dashboard_mobile_390x844.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_06_dashboard_mobile_390x844.png"
+    },
+    "mobileCards": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_07_mobile_cards_390x844.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_07_mobile_cards_390x844.png"
+    },
+    "rateLimit429": {
+      "brainPath": "/Users/kuminhdey/.gemini/antigravity/brain/699b4dd0-deeb-406a-af72-8d2d19ab4cf3/phase_a_08_rate_limit_429_desktop.png",
+      "repoPath": "/Users/kuminhdey/Downloads/webproxy/docs/audit_artifacts/v2_admin/phase_a_08_rate_limit_429_desktop.png"
+    }
+  },
+  "dbIntegrityAfter": {
+    "moviesDb": {
+      "exists": true,
+      "size": 475136,
+      "mtimeMs": 1793161156612.8342,
+      "sha256": "23eae89d2d9e8719a9ef5737e5017e50f5226d6fb7d121a33a070dc480e9ad76"
+    },
+    "film4kDb": {
+      "exists": true,
+      "size": 0,
+      "mtimeMs": 1792900304734.5708,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "zeroMutationVerified": true,
+  "completedAt": "2026-12-17T04:42:03.093Z"
+}

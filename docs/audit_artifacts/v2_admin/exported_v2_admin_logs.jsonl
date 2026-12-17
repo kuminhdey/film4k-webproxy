@@ -1,0 +1,18 @@
+{"id":1,"level":"success","message":"Đăng nhập phiên quản trị thành công (HttpOnly Session).","timestamp":"2026-12-17 04:40:51"}
+{"id":2,"level":"success","message":"Đăng nhập phiên quản trị thành công (HttpOnly Session).","timestamp":"2026-12-17 04:40:58"}
+{"id":3,"level":"info","message":"Lệnh: Bắt đầu đồng bộ toàn bộ kho phim (mode: full)...","timestamp":"2026-12-17 04:41:02"}
+{"id":4,"level":"success","message":"Đã kích hoạt quét toàn bộ danh sách phim","timestamp":"2026-12-17 04:41:02"}
+{"id":5,"level":"info","message":"Lệnh: Quét Cập Nhật Phim Mới (mode: latest)...","timestamp":"2026-12-17 04:41:02"}
+{"id":6,"level":"success","message":"Crawler started in 'latest' mode","timestamp":"2026-12-17 04:41:02"}
+{"id":7,"level":"info","message":"Lệnh: Nạp trước dữ liệu phim hot & làm nóng cache M3U8 (warmup)...","timestamp":"2026-12-17 04:41:03"}
+{"id":8,"level":"success","message":"Đang làm nóng cache M3U8 cho các phim thịnh hành nhất","timestamp":"2026-12-17 04:41:03"}
+{"id":9,"level":"info","message":"Đang xóa cache M3U8 của phim: street-fighter...","timestamp":"2026-12-17 04:41:11"}
+{"id":10,"level":"error","message":"Lỗi xóa cache street-fighter: Simulated EACCES disk failure","timestamp":"2026-12-17 04:41:11"}
+{"id":11,"level":"info","message":"Đang xóa cache M3U8 của phim: street-fighter...","timestamp":"2026-12-17 04:41:12"}
+{"id":12,"level":"success","message":"Đã xóa cache M3U8 cho phim: street-fighter","timestamp":"2026-12-17 04:41:12"}
+{"id":13,"level":"warn","message":"Lệnh: Xóa toàn bộ thư mục cache playlist M3U8...","timestamp":"2026-12-17 04:41:13"}
+{"id":14,"level":"success","message":"Đã dọn sạch toàn bộ cache M3U8 (1 thư mục đã xóa).","timestamp":"2026-12-17 04:41:13"}
+{"id":15,"level":"success","message":"Đã thêm phim mới \"Phim Kiểm Thử Bơ Film V2\" (bo-film-audit-v2-movie-2026)","timestamp":"2026-12-17 04:41:16"}
+{"id":16,"level":"success","message":"Đã cập nhật phim \"Phim Kiểm Thử Đã Cập Nhật V2\" (bo-film-audit-v2-movie-2026)","timestamp":"2026-12-17 04:41:18"}
+{"id":17,"level":"warn","message":"Đang xóa phim khỏi cơ sở dữ liệu: bo-film-audit-v2-movie-2026...","timestamp":"2026-12-17 04:41:19"}
+{"id":18,"level":"success","message":"Đã xóa phim \"Phim Kiểm Thử Đã Cập Nhật V2\" (bo-film-audit-v2-movie-2026) khỏi kho dữ liệu.","timestamp":"2026-12-17 04:41:19"}
