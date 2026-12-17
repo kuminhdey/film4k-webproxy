@@ -572,19 +572,22 @@ async fn test_api_proxy_stream_ssrf_and_valid_url() {
     assert!(is_valid_remote_url("https://example.com").is_err()); // example.com removed from ALLOWED_DOMAINS
     assert!(is_valid_remote_url("https://film4k.net/api/hls/master.m3u8").is_ok());
 
-    // 7. Acceptance of valid remote URL
-    // Calling /api/proxy/stream with a valid remote URL:
-    // It should not be blocked by SSRF filter (not 403 Forbidden).
+    // 7. Acceptance of valid remote URL by allowlist policy
+    // Calling /api/proxy/stream with an allowlisted remote URL must not be rejected
+    // by the host allowlist policy (in offline/RFC-2544 sinkhole environments SafeDnsResolver
+    // may still fail closed on DNS or internal IP resolution).
     let resp = client
         .get(format!("{}/api/proxy/stream", base_url))
         .query(&[("url", "https://film4k.net/api/hls/master.m3u8")])
         .send()
         .await
         .unwrap();
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
     assert_ne!(
-        resp.status(),
-        StatusCode::FORBIDDEN,
-        "Valid public URL must not be blocked as forbidden"
+        body, "Access to host is not permitted by proxy policy",
+        "Allowlisted remote URL must pass host allowlist check (status: {}, body: {})",
+        status, body
     );
 }
 
@@ -1567,7 +1570,7 @@ async fn test_api_proxy_stream_rejects_ip_literals_and_fails_closed_dns() {
         .unwrap();
     assert_eq!(resp_local.status(), StatusCode::FORBIDDEN);
 
-    // 4. DNS failure on non-existent domain fails closed
+    // 4. DNS failure (or RFC 2544 sinkhole fake-IP) on non-existent domain fails closed
     let resp_dns = client
         .get(format!("{}/api/proxy/stream?url=https://unresolvable-domain-xyz.film4k.net/master.m3u8", base_url))
         .send()
@@ -1575,7 +1578,12 @@ async fn test_api_proxy_stream_rejects_ip_literals_and_fails_closed_dns() {
         .unwrap();
     assert_eq!(resp_dns.status(), StatusCode::FORBIDDEN);
     let text_dns = resp_dns.text().await.unwrap();
-    assert!(text_dns.contains("Failed to resolve host via DNS"));
+    assert!(
+        text_dns.contains("Failed to resolve host via DNS")
+            || text_dns.contains("Access to internal host is denied"),
+        "Expected fail-closed DNS or internal IP rejection, got: {}",
+        text_dns
+    );
 }
 
 #[tokio::test]
@@ -2096,6 +2104,239 @@ async fn test_admin_cookie_auth_crud_and_shared_contracts() {
         .await
         .unwrap();
     assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
+
+    let _ = tokio::fs::remove_dir_all(&cache_base).await;
+}
+
+#[tokio::test]
+async fn test_perf_compression_caching_etag_server_timing_and_ram_invalidation() {
+    let (base_url, _db, cache_base) = spawn_test_server_isolated().await;
+    let client = Client::new();
+    let token = login_admin(&client, &base_url).await;
+
+    // 1. /api/home: Cache-Control, weak ETag, Server-Timing, 304 Not Modified, and gzip/br compression
+    let raw_home = client
+        .get(format!("{}/api/home", base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(raw_home.status(), StatusCode::OK);
+    assert_eq!(
+        raw_home
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("public, max-age=30, stale-while-revalidate=120")
+    );
+    let home_etag = raw_home
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .expect("ETag should be present on /api/home")
+        .to_string();
+    assert!(home_etag.starts_with("W/\""));
+    assert!(
+        raw_home
+            .headers()
+            .get("server-timing")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("cache;desc=")),
+        "Server-Timing header should be present on /api/home"
+    );
+    let raw_home_bytes = raw_home.bytes().await.unwrap();
+
+    let not_mod = client
+        .get(format!("{}/api/home", base_url))
+        .header("if-none-match", &home_etag)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
+
+    let gzip_home = client
+        .get(format!("{}/api/home", base_url))
+        .header("accept-encoding", "gzip")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(gzip_home.status(), StatusCode::OK);
+    assert_eq!(
+        gzip_home
+            .headers()
+            .get("content-encoding")
+            .and_then(|v| v.to_str().ok()),
+        Some("gzip")
+    );
+    let gzip_home_bytes = gzip_home.bytes().await.unwrap();
+    assert!(
+        gzip_home_bytes.len() < raw_home_bytes.len(),
+        "Gzip home ({} B) should be smaller than uncompressed ({} B)",
+        gzip_home_bytes.len(),
+        raw_home_bytes.len()
+    );
+
+    let br_home = client
+        .get(format!("{}/api/home", base_url))
+        .header("accept-encoding", "br")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(br_home.status(), StatusCode::OK);
+    assert_eq!(
+        br_home
+            .headers()
+            .get("content-encoding")
+            .and_then(|v| v.to_str().ok()),
+        Some("br")
+    );
+
+    // 2. /api/movies/:slug: Cache-Control, ETag, Server-Timing, 304
+    let movie_resp = client
+        .get(format!("{}/api/movies/interstellar", base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(movie_resp.status(), StatusCode::OK);
+    assert_eq!(
+        movie_resp
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("public, max-age=30, stale-while-revalidate=120")
+    );
+    assert!(movie_resp
+        .headers()
+        .get("server-timing")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("db;desc=\"sqlite_movie\"")));
+    let movie_etag = movie_resp
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .unwrap()
+        .to_string();
+    let movie_304 = client
+        .get(format!("{}/api/movies/interstellar", base_url))
+        .header("if-none-match", &movie_etag)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(movie_304.status(), StatusCode::NOT_MODIFIED);
+
+    // 3. /api/admin/* must NEVER be cached (no-store, private)
+    let admin_stats = client
+        .get(format!("{}/api/admin/stats", base_url))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(admin_stats.status(), StatusCode::OK);
+    assert_eq!(
+        admin_stats
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store, private")
+    );
+
+    // 4. /api/stream/*: RAM cache hit + pre-warming + Server-Timing + gzip + admin cache clear invalidation
+    let slug = "perf-stream-movie";
+    let dir = cache_base.join(slug);
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let master = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English\",DEFAULT=YES,URI=\"a0.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nv0.m3u8\n";
+    let mut v0 = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:10\n");
+    for i in 0..20 {
+        v0.push_str(&format!(
+            "#EXTINF:10.0,\nhttps://p16-ad-site-sign-sg.tiktokcdn.com/seg_{:03}.image?x-expires=1899999999&x-signature=sig_{:03}\n",
+            i, i
+        ));
+    }
+    let a0 = "#EXTM3U\n#EXT-X-VERSION:7\n#EXTINF:10.0,\nhttps://p16-ad-site-sign-sg.tiktokcdn.com/aud_001.image\n";
+    tokio::fs::write(dir.join("master.m3u8"), master).await.unwrap();
+    tokio::fs::write(dir.join("v0.m3u8"), &v0).await.unwrap();
+    tokio::fs::write(dir.join("a0.m3u8"), a0).await.unwrap();
+
+    // First request warms RAM from disk
+    let m1 = client
+        .get(format!("{}/api/stream/{}/master.m3u8", base_url, slug))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(m1.status(), StatusCode::OK);
+    assert!(m1
+        .headers()
+        .get("server-timing")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("disk_hit")));
+
+    // Second request hits RAM cache directly
+    let m2 = client
+        .get(format!("{}/api/stream/{}/master.m3u8", base_url, slug))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(m2.status(), StatusCode::OK);
+    assert!(m2
+        .headers()
+        .get("server-timing")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("ram_hit")));
+
+    // Sub-playlist v0.m3u8 should compress with gzip and be served from warm RAM
+    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    let v0_resp = client
+        .get(format!("{}/api/stream/{}/v0.m3u8", base_url, slug))
+        .header("accept-encoding", "gzip")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(v0_resp.status(), StatusCode::OK);
+    assert_eq!(
+        v0_resp
+            .headers()
+            .get("content-encoding")
+            .and_then(|v| v.to_str().ok()),
+        Some("gzip")
+    );
+    assert!(v0_resp
+        .headers()
+        .get("server-timing")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("ram_hit")));
+
+    // Global admin cache clear must invalidate RAM cache as well as disk
+    let clear_resp = client
+        .post(format!("{}/api/admin/cache/clear", base_url))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(clear_resp.status(), StatusCode::OK);
+
+    let after_clear = client
+        .get(format!("{}/api/stream/{}/v0.m3u8", base_url, slug))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(after_clear.status(), StatusCode::NOT_FOUND);
+
+    // 3b. /api/filters returns 200 OK + Cache-Control + Server-Timing + ETag
+    let filters_resp = client
+        .get(format!("{}/api/filters", base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(filters_resp.status(), StatusCode::OK);
+    assert_eq!(
+        filters_resp
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("public, max-age=30, stale-while-revalidate=120")
+    );
+    assert!(filters_resp.headers().get("server-timing").is_some());
+    assert!(filters_resp.headers().get("etag").is_some());
 
     let _ = tokio::fs::remove_dir_all(&cache_base).await;
 }
