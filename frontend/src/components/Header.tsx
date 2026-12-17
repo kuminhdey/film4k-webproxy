@@ -352,7 +352,7 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
 
       {/* Tablet Slide-in Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 top-[60px] z-50 bg-[#060b05]/98 backdrop-blur-2xl border-t border-lime-500/20 p-5 overflow-y-auto space-y-6 animate-in slide-in-from-top-4 duration-200">
+        <div className="lg:hidden fixed inset-0 top-[60px] z-50 bg-[#060b05]/[0.98] backdrop-blur-2xl border-t border-lime-500/20 p-5 overflow-y-auto space-y-6 animate-in slide-in-from-top-4 duration-200">
           <div className="space-y-2">
             <span className="text-xs font-bold text-lime-400 uppercase tracking-wider block">
               Danh Mục Phim

@@ -240,7 +240,7 @@ export const ContinueWatchingRow: React.FC<ContinueWatchingRowProps> = ({
                 {/* Media Thumbnail Container with 16:9 widescreen ratio */}
                 <div className="relative aspect-video w-full bg-black/60 overflow-hidden">
                   <img
-                    src={getImageUrl(item.posterUrl)}
+                    src={getImageUrl(item.posterUrl, 'w500')}
                     alt={item.name}
                     width={320}
                     height={180}

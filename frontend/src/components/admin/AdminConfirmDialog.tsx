@@ -9,6 +9,9 @@ interface AdminConfirmDialogProps {
   onClose: () => void;
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const AdminConfirmDialog: React.FC<AdminConfirmDialogProps> = ({
   dialogState,
   busy,
@@ -22,12 +25,38 @@ export const AdminConfirmDialog: React.FC<AdminConfirmDialogProps> = ({
     if (!dialog.open) {
       dialog.showModal();
     }
+    const focusables = dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (focusables.length > 0 && !dialog.contains(document.activeElement)) {
+      focusables[0].focus();
+    }
     return () => {
       if (dialog.open) {
         dialog.close();
       }
     };
   }, [dialogState]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusables = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+
+    if (e.shiftKey) {
+      if (!active || !dialogRef.current.contains(active) || active === first) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!active || !dialogRef.current.contains(active) || active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   if (!dialogState) return null;
 
@@ -38,6 +67,7 @@ export const AdminConfirmDialog: React.FC<AdminConfirmDialogProps> = ({
       ref={dialogRef}
       aria-labelledby="admin-confirm-title"
       aria-describedby="admin-confirm-desc"
+      onKeyDown={handleKeyDown}
       onCancel={(e) => {
         if (busy) {
           e.preventDefault();

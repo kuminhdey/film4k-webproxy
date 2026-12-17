@@ -80,9 +80,9 @@ export const MyListPage: React.FC<MyListPageProps> = ({
       ) : movies.length === 0 ? (
         <div className="py-20 text-center bg-[#071307] rounded-3xl border border-lime-500/20 p-8 space-y-3 max-w-md mx-auto">
           <Bookmark className="w-12 h-12 text-[#8aa885] mx-auto opacity-40" />
-          <h3 className="text-base font-bold text-[#f4fbf0]">
+          <h2 className="text-base font-bold text-[#f4fbf0]">
             Chưa có bộ phim nào được lưu
-          </h3>
+          </h2>
           <p className="text-xs text-[#8aa885]">
             Bấm vào biểu tượng dấu trang trên bất kỳ thẻ phim nào để thêm vào danh sách yêu thích của bạn.
           </p>

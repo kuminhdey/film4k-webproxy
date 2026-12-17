@@ -9,6 +9,8 @@
   --lime-neon: #84cc16;
   --lime-bright: #a3e635;
   --cream-gold: #fef08a;
+  --bofilm-cue-size: 1.1em;
+  --bofilm-cue-color: #ffffff;
 }
 
 body {
@@ -122,6 +124,36 @@ input.cinema-volume-slider:focus-visible {
   outline: 2px solid #a3e635 !important;
   outline-offset: 2px !important;
   border-radius: 6px;
+}
+
+/* VideoPlayer Static Cue & Keyframe Styles (`FE-08`: hoisted from JSX <style> blocks) */
+video::cue {
+  font-size: var(--bofilm-cue-size, 1.1em);
+  color: var(--bofilm-cue-color, #ffffff);
+  background: rgba(0, 0, 0, 0.65);
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+video::-webkit-media-text-track-container {
+  transform: translateY(-8%) !important;
+}
+
+@keyframes bofilm-ambient-drift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes bofilm-wave-dance {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 /* Reduced Motion Support (WCAG 2.1 AA 2.3.3 & Taste Skill) */

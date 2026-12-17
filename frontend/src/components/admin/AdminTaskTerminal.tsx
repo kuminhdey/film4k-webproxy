@@ -1,7 +1,17 @@
 // frontend/src/components/admin/AdminTaskTerminal.tsx
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowDownToLine, Check, Copy, Download, History, Loader2, Terminal } from 'lucide-react';
 import { AdminLogEntry } from '../../types';
+
+type LogLevelFilter = 'all' | 'info' | 'success' | 'warn' | 'error';
+
+const LOG_FILTER_OPTIONS: { id: LogLevelFilter; label: string }[] = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'info', label: 'Info' },
+  { id: 'success', label: 'Success' },
+  { id: 'warn', label: 'Warn' },
+  { id: 'error', label: 'Error' },
+];
 
 interface AdminTaskTerminalProps {
   logs: AdminLogEntry[];
@@ -35,6 +45,13 @@ export const AdminTaskTerminal: React.FC<AdminTaskTerminalProps> = React.memo(
     onExportLogs,
     onLoadOlderLogs,
   }) => {
+    const [levelFilter, setLevelFilter] = useState<LogLevelFilter>('all');
+
+    const visibleLogs = useMemo(() => {
+      if (levelFilter === 'all') return logs;
+      return logs.filter((entry) => entry.level === levelFilter);
+    }, [logs, levelFilter]);
+
     return (
       <section
         aria-labelledby="admin-terminal-heading"
@@ -52,6 +69,32 @@ export const AdminTaskTerminal: React.FC<AdminTaskTerminalProps> = React.memo(
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Log Level Filter Controls (`ADM-04`) */}
+            <div
+              role="group"
+              aria-label="Lọc nhật ký theo mức độ"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {LOG_FILTER_OPTIONS.map((opt) => {
+                const isActive = levelFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLevelFilter(opt.id)}
+                    aria-pressed={isActive}
+                    className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center border transition-colors motion-reduce:transition-none cursor-pointer ${
+                      isActive
+                        ? 'bg-lime-400/20 border-lime-400/45 text-lime-300 font-bold'
+                        : 'bg-[#0a170a] border-[rgba(163,230,53,0.16)] text-[#9ab395] hover:text-[#f4fbf0]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               onClick={onToggleAutoScroll}
@@ -80,7 +123,13 @@ export const AdminTaskTerminal: React.FC<AdminTaskTerminalProps> = React.memo(
               ) : (
                 <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>{copiedLogs ? 'Đã sao chép' : `Sao chép (${logs.length})`}</span>
+              <span>
+                {copiedLogs
+                  ? 'Đã sao chép'
+                  : levelFilter === 'all'
+                    ? `Sao chép (${logs.length})`
+                    : `Sao chép (${visibleLogs.length}/${logs.length})`}
+              </span>
             </button>
 
             <button
@@ -137,10 +186,14 @@ export const AdminTaskTerminal: React.FC<AdminTaskTerminalProps> = React.memo(
             </div>
           )}
 
-          {logs.length === 0 ? (
-            <div className="text-[#9ab395] italic">Chưa có bản ghi nhật ký trong phiên hiện tại.</div>
+          {visibleLogs.length === 0 ? (
+            <div className="text-[#9ab395] italic">
+              {logs.length === 0
+                ? 'Chưa có bản ghi nhật ký trong phiên hiện tại.'
+                : `Không có bản ghi nhật ký nào thuộc mức ${levelFilter.toUpperCase()}.`}
+            </div>
           ) : (
-            logs.map((item) => {
+            visibleLogs.map((item) => {
               const badgeColor =
                 item.level === 'success'
                   ? 'text-lime-300'

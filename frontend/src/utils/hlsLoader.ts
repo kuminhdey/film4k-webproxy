@@ -1,13 +1,24 @@
-import Hls, {
-  type FragmentLoaderConstructor,
-  type FragmentLoaderContext,
-  type HlsConfig,
-  type LoaderCallbacks,
-  type LoaderConfiguration,
-  type LoaderContext,
-  type LoaderResponse,
-  type LoaderStats,
+import type {
+  FragmentLoaderConstructor,
+  FragmentLoaderContext,
+  HlsConfig,
+  Loader,
+  LoaderCallbacks,
+  LoaderConfiguration,
+  LoaderContext,
+  LoaderResponse,
+  LoaderStats,
+  PlaylistLoaderConstructor,
+  PlaylistLoaderContext,
 } from 'hls.js';
+import {
+  clearManifestCache,
+  consumePrefetchedManifest,
+  getInFlightManifest,
+  prefetchManifest,
+} from './manifestPrefetch';
+
+export { clearManifestCache, prefetchManifest };
 
 // PNG signature: 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'
 const PNG_SIG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -121,19 +132,127 @@ export type StatsCallback = (info: {
   type: string;
 }) => void;
 
+type BaseLoaderConstructor = new (config: HlsConfig) => Loader<LoaderContext>;
 type FragCallbacks = LoaderCallbacks<FragmentLoaderContext>;
 type FragNetworkDetails = Parameters<FragCallbacks['onSuccess']>[3];
+type PlaylistCallbacks = LoaderCallbacks<PlaylistLoaderContext>;
 
 export type Film4kLoaderClass = FragmentLoaderConstructor & {
   reset(): void;
   bytesLoaded(): number;
 };
 
+/**
+ * Custom `hls.js` playlist loader (`pLoader`) that serves prefetched/in-flight `master.m3u8`
+ * responses directly from `manifestPrefetch.ts` with zero duplicate network round-trips.
+ */
+export function createFilm4kPlaylistLoader(
+  BaseLoader: BaseLoaderConstructor
+): PlaylistLoaderConstructor {
+  class Film4kPlaylistLoader extends BaseLoader {
+    private abortedPrefetch = false;
+
+    constructor(config: HlsConfig) {
+      super(config);
+      const originalLoad = this.load.bind(this);
+      const originalAbort = this.abort.bind(this);
+
+      this.abort = () => {
+        this.abortedPrefetch = true;
+        originalAbort();
+      };
+
+      this.load = (
+        context: PlaylistLoaderContext,
+        loaderConfig: LoaderConfiguration,
+        callbacks: PlaylistCallbacks
+      ) => {
+        this.abortedPrefetch = false;
+        const isManifest = context.type === 'manifest';
+
+        if (!isManifest) {
+          originalLoad(
+            context,
+            loaderConfig,
+            callbacks as unknown as LoaderCallbacks<LoaderContext>
+          );
+          return;
+        }
+
+        const deliver = (text: string, resolvedUrl: string, startedAt: number) => {
+          const byteLen = text.length;
+          const now = typeof performance !== 'undefined' ? performance.now() : 0;
+          const stats: LoaderStats = {
+            aborted: false,
+            loaded: byteLen,
+            retry: 0,
+            total: byteLen,
+            chunkCount: 1,
+            bwEstimate: 0,
+            loading: {
+              start: startedAt || now,
+              first: now,
+              end: now,
+            },
+            parsing: {
+              start: 0,
+              end: 0,
+            },
+            buffering: {
+              start: 0,
+              first: 0,
+              end: 0,
+            },
+          };
+          callbacks.onSuccess(
+            { url: resolvedUrl || context.url, data: text },
+            stats,
+            context,
+            null
+          );
+        };
+
+        const cached = consumePrefetchedManifest(context.url);
+        if (cached) {
+          deliver(cached.text, cached.url, cached.startedAt);
+          return;
+        }
+
+        const inFlight = getInFlightManifest(context.url);
+        if (inFlight) {
+          void inFlight.then((entry) => {
+            if (this.abortedPrefetch) return;
+            if (entry) {
+              clearManifestCache(context.url);
+              deliver(entry.text, entry.url, entry.startedAt);
+            } else {
+              originalLoad(
+                context,
+                loaderConfig,
+                callbacks as unknown as LoaderCallbacks<LoaderContext>
+              );
+            }
+          });
+          return;
+        }
+
+        originalLoad(
+          context,
+          loaderConfig,
+          callbacks as unknown as LoaderCallbacks<LoaderContext>
+        );
+      };
+    }
+  }
+
+  return Film4kPlaylistLoader as unknown as PlaylistLoaderConstructor;
+}
+
 export function createFilm4kFragmentLoader(
+  BaseLoader: BaseLoaderConstructor,
   statsListener: StatsCallback | null = null
 ): Film4kLoaderClass {
   let cumulativeBytesLoaded = 0;
-  const BaseLoader = Hls.DefaultConfig.loader;
 
   class Film4kFragmentLoader extends BaseLoader {
     static reset(): void {

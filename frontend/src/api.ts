@@ -22,7 +22,16 @@ interface CacheEntry<T> {
 
 const MAX_CACHE_ENTRIES = 200;
 const memoryCache = new Map<string, CacheEntry<unknown>>();
+const inFlightRequests = new Map<string, Promise<unknown>>();
 const DEFAULT_TTL_MS = 60_000;
+
+interface BofilmWindowPrefetch {
+  __BOFILM_HOME_PREFETCH__?: Promise<RawHomePayload | null>;
+  __BOFILM_DETAIL_PREFETCH__?: {
+    slug: string;
+    promise: Promise<RawMovieRecord | null>;
+  };
+}
 
 const LEGACY_PROXY_HOSTS = new Set([
   'secret.dangducminh.io.vn',
@@ -72,11 +81,24 @@ async function fetchWithCache<T>(
     memoryCache.delete(cacheKey);
   }
 
-  const fresh = await fetcher();
-  if (fresh !== null) {
-    setBoundedCache(cacheKey, fresh, now);
+  const pending = inFlightRequests.get(cacheKey);
+  if (pending) {
+    return pending as Promise<T | null>;
   }
-  return fresh;
+
+  const request = fetcher()
+    .then((fresh) => {
+      if (fresh !== null) {
+        setBoundedCache(cacheKey, fresh, Date.now());
+      }
+      return fresh;
+    })
+    .finally(() => {
+      inFlightRequests.delete(cacheKey);
+    });
+
+  inFlightRequests.set(cacheKey, request);
+  return request;
 }
 
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T | null> {
@@ -617,7 +639,18 @@ function isTvShowGenre(genres?: string[], movieType?: string): boolean {
 // PERF-03: Cache getHome() for 60s for instant navigation
 export async function getHome(bypassCache = false): Promise<HomeResponse | null> {
   const fetcher = async (): Promise<HomeResponse | null> => {
-    const raw = await fetchJson<RawHomePayload>(`${API_BASE}/home`);
+    let raw: RawHomePayload | null = null;
+    if (!bypassCache && typeof window !== 'undefined') {
+      const win = window as unknown as BofilmWindowPrefetch;
+      if (win.__BOFILM_HOME_PREFETCH__) {
+        const earlyPromise = win.__BOFILM_HOME_PREFETCH__;
+        win.__BOFILM_HOME_PREFETCH__ = undefined;
+        raw = await earlyPromise;
+      }
+    }
+    if (!raw) {
+      raw = await fetchJson<RawHomePayload>(`${API_BASE}/home`);
+    }
     if (!raw) return null;
 
     if (raw.hero_banners) {
@@ -668,21 +701,12 @@ export async function getHome(bypassCache = false): Promise<HomeResponse | null>
             .slice(0, 12)
             .map(summaryToMovieItem);
 
-    let animeItems: MovieItem[] = Array.isArray(raw.anime)
+    const animeItems: MovieItem[] = Array.isArray(raw.anime)
       ? raw.anime.map(summaryToMovieItem)
       : combinedRaw
           .filter((m) => isAnimeGenre(m.genres))
           .slice(0, 12)
           .map(summaryToMovieItem);
-
-    // If `/api/home` window did not include anime rows, query `/api/movies?genre=Hoạt Hình` once;
-    // never clone `single` when empty (`HIGH-08`)!
-    if (animeItems.length === 0) {
-      const animeRes = await getMovies({ category: 'hoat-hinh', limit: 12 });
-      if (animeRes?.items && animeRes.items.length > 0) {
-        animeItems = animeRes.items.slice(0, 12);
-      }
-    }
 
     const tvShows: MovieItem[] = Array.isArray(raw.tv_shows)
       ? raw.tv_shows.map(summaryToMovieItem)
@@ -806,7 +830,18 @@ export async function getMovieDetail(
 ): Promise<MovieDetail | null> {
   const url = `${API_BASE}/movies/${encodeURIComponent(slug)}`;
   const fetcher = async (): Promise<MovieDetail | null> => {
-    const raw = await fetchJson<RawMovieRecord>(url);
+    let raw: RawMovieRecord | null = null;
+    if (!bypassCache && typeof window !== 'undefined') {
+      const win = window as unknown as BofilmWindowPrefetch;
+      const prefetched = win.__BOFILM_DETAIL_PREFETCH__;
+      if (prefetched && prefetched.slug === slug) {
+        win.__BOFILM_DETAIL_PREFETCH__ = undefined;
+        raw = await prefetched.promise;
+      }
+    }
+    if (!raw) {
+      raw = await fetchJson<RawMovieRecord>(url);
+    }
     if (!raw) return null;
     try {
       return movieDetailAdapter(raw.movie || raw);
@@ -820,6 +855,14 @@ export async function getMovieDetail(
     return fetcher();
   }
   return fetchWithCache<MovieDetail>(`api_detail_${slug}`, fetcher);
+}
+
+/**
+ * Intent-based prefetch for movie detail payloads (deduped via `fetchWithCache` + `inFlightRequests`).
+ */
+export function prefetchMovieDetail(slug?: string | null): void {
+  if (!slug || typeof window === 'undefined') return;
+  void getMovieDetail(slug);
 }
 
 export async function getMoviesBySlugs(slugs: string[]): Promise<MovieItem[]> {

@@ -277,7 +277,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
       ) : moviesError ? (
         <div
           role="alert"
-          className="my-4 p-6 rounded-2xl bg-red-500/12 border border-red-400/35 text-center"
+          className="my-4 p-6 rounded-2xl bg-red-500/[0.12] border border-red-400/35 text-center"
         >
           <AlertTriangle className="w-9 h-9 text-red-300 mx-auto mb-3" aria-hidden="true" />
           <h3 className="text-base font-bold text-red-200 mb-1.5">
@@ -471,7 +471,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                             type="button"
                             onClick={() => onOpenEditMovie(m)}
                             aria-label={`Sửa thông tin phim ${displayTitle}`}
-                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-emerald-500/12 border border-emerald-400/30 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/22 inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-emerald-500/[0.12] border border-emerald-400/30 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/[0.22] inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Sửa</span>
@@ -482,7 +482,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                             onClick={() => onRequestClearMovieCache(m)}
                             disabled={isClearing}
                             aria-label={`Xóa cache M3U8 phim ${displayTitle}`}
-                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs font-semibold text-amber-200 enabled:hover:bg-amber-500/22 inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-amber-500/[0.12] border border-amber-400/30 text-xs font-semibold text-amber-200 enabled:hover:bg-amber-500/[0.22] inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             {isClearing ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -497,7 +497,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                             onClick={() => onRequestDeleteMovie(m)}
                             disabled={isDeleting}
                             aria-label={`Xóa phim ${displayTitle}`}
-                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-red-500/12 border border-red-400/30 text-xs font-semibold text-red-200 enabled:hover:bg-red-500/22 inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-red-500/[0.12] border border-red-400/30 text-xs font-semibold text-red-200 enabled:hover:bg-red-500/[0.22] inline-flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             {isDeleting ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -552,7 +552,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                           {m.year || '—'}
                         </span>
                         {m.score != null && Number(m.score) > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/30 text-amber-300 font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/[0.12] border border-amber-400/30 text-amber-300 font-semibold">
                             <Star className="w-3 h-3 fill-current" aria-hidden="true" />
                             <span>{Number(m.score).toFixed(1)}</span>
                           </span>
@@ -584,7 +584,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenEditMovie(m)}
-                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-emerald-500/12 border border-emerald-400/30 text-xs font-semibold text-emerald-300 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-emerald-500/[0.12] border border-emerald-400/30 text-xs font-semibold text-emerald-300 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Sửa</span>
@@ -594,7 +594,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                       type="button"
                       onClick={() => onRequestClearMovieCache(m)}
                       disabled={isClearing}
-                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs font-semibold text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-amber-500/[0.12] border border-amber-400/30 text-xs font-semibold text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isClearing ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -608,7 +608,7 @@ export const AdminMoviesSection: React.FC<AdminMoviesSectionProps> = ({
                       type="button"
                       onClick={() => onRequestDeleteMovie(m)}
                       disabled={isDeleting}
-                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-red-500/12 border border-red-400/30 text-xs font-semibold text-red-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-red-500/[0.12] border border-red-400/30 text-xs font-semibold text-red-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isDeleting ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />

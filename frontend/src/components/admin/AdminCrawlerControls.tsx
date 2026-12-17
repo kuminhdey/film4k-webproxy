@@ -44,7 +44,7 @@ export const AdminCrawlerControls: React.FC<AdminCrawlerControlsProps> = React.m
               Trung Tâm Điều Khiển Crawler &amp; Cache M3U8
             </h2>
             <p className="mt-0.5 text-[13px] text-[#9ab395]">
-              Các chế độ đồng bộ chính thức trên máy chủ (`latest`, `full`, `force`, `prewarm`) và quản trị bộ nhớ đệm playlist.
+              Các chế độ đồng bộ chính thức trên máy chủ (latest, full, force, prewarm) và quản trị bộ nhớ đệm playlist.
             </p>
           </div>
         </div>

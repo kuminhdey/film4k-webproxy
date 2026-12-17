@@ -307,7 +307,7 @@ export const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
                   type="button"
                   onClick={() => prevEpisode && onSelectEpisode(prevEpisode.slug)}
                   disabled={!prevEpisode}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0a180b] border border-lime-500/20 text-[#cbe1c8] hover:text-lime-300 hover:border-lime-400/50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center gap-1 text-xs font-bold cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0a180b] border border-lime-500/20 text-[#cbe1c8] hover:text-lime-300 hover:border-lime-400/50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
                   title={
                     prevEpisode
                       ? `Tập trước (${prevEpisode.name})`
@@ -323,7 +323,7 @@ export const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
                   type="button"
                   onClick={() => nextEpisode && onSelectEpisode(nextEpisode.slug)}
                   disabled={!nextEpisode}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0a180b] border border-lime-500/20 text-[#cbe1c8] hover:text-lime-300 hover:border-lime-400/50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center gap-1 text-xs font-bold cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0a180b] border border-lime-500/20 text-[#cbe1c8] hover:text-lime-300 hover:border-lime-400/50 disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
                   title={
                     nextEpisode ? `Tập tiếp theo (${nextEpisode.name})` : 'Hết tập'
                   }

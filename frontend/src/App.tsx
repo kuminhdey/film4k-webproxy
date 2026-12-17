@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Film,
   Sparkles,
@@ -14,18 +14,15 @@ import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HeroBanner, HeroBannerSkeleton } from './components/HeroBanner';
 import { MovieCard } from './components/MovieCard';
-import { MovieTableView } from './components/MovieTableView';
-import { CatalogView } from './components/CatalogView';
-import { MyListPage } from './components/MyListPage';
-import { HistoryPage } from './components/HistoryPage';
 import { ContinueWatchingRow } from './components/ContinueWatchingRow';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { getHome, getMovies } from './api';
+import { prefetchWatchBundle } from './utils/prefetch';
 import { HomeResponse, MovieItem, Paginate, FilterOptions } from './types';
 import { CATEGORIES, GENRES, COUNTRIES } from './constants';
 
-// Code-splitting (PERF-01): Lazy load heavy route components to keep initial index bundle small
+// Code-splitting (PERF-01): Lazy load non-home route & secondary view components to keep initial index bundle small
 const MovieDetailPage = React.lazy(() =>
   import('./components/MovieDetailPage').then((m) => ({ default: m.MovieDetailPage }))
 );
@@ -34,6 +31,18 @@ const WatchPage = React.lazy(() =>
 );
 const AdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const CatalogView = React.lazy(() =>
+  import('./components/CatalogView').then((m) => ({ default: m.CatalogView }))
+);
+const MyListPage = React.lazy(() =>
+  import('./components/MyListPage').then((m) => ({ default: m.MyListPage }))
+);
+const HistoryPage = React.lazy(() =>
+  import('./components/HistoryPage').then((m) => ({ default: m.HistoryPage }))
+);
+const MovieTableView = React.lazy(() =>
+  import('./components/MovieTableView').then((m) => ({ default: m.MovieTableView }))
 );
 
 interface RouteState {
@@ -68,7 +77,7 @@ function parseRoute(): RouteState {
     return { view: 'admin' };
   }
 
-  if (path === '/yeu-thich') {
+  if (path === '/yeu-thich' || path === '/danh-sach-cua-toi') {
     return { view: 'favorites' };
   }
   if (path === '/lich-su') {
@@ -136,6 +145,29 @@ function buildFiltersFromRoute(r: RouteState): FilterOptions {
   };
 }
 
+// Matched WatchPage geometry fallback (`WEB-03`: eliminates Suspense -> WatchPage CLS shift)
+function WatchPageLoadingFallback() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+        <div className="h-4 w-44 rounded bg-[#071307]" />
+      </div>
+      <div className="w-full">
+        <div className="min-h-[96px] sm:min-h-[52px] rounded-none sm:rounded-t-2xl bg-[#09150a] border-y sm:border sm:border-b-0 border-lime-500/25" />
+        <div className="aspect-video w-full rounded-none sm:rounded-b-2xl bg-black border-x-0 sm:border border-lime-500/25 flex flex-col items-center justify-center text-center">
+          <Loader2 className="w-10 h-10 text-lime-400 animate-spin mb-3" />
+          <p className="text-xs sm:text-sm font-semibold text-[#9ab395]">
+            Đang nạp trình phát và dữ liệu tập phim...
+          </p>
+        </div>
+      </div>
+      <div className="min-h-[220px] rounded-2xl bg-[#071307]/70 border border-lime-500/15" />
+      <div className="min-h-[320px] rounded-2xl bg-[#071307]/50 border border-lime-500/15" />
+    </div>
+  );
+}
+
 // Hoisted route loading fallback component (`MED-11`: never declare inside App render)
 function PageLoadingFallback({ label = 'Đang tải nội dung...' }: { label?: string }) {
   return (
@@ -169,14 +201,14 @@ export default function App() {
   );
 
   // Client-side SPA Navigation (resets catalog pagination & syncs filters to target route)
-  const navigateTo = (path: string) => {
+  const navigateTo = useCallback((path: string) => {
     window.history.pushState({}, '', path);
     setCurrentPath(window.location.pathname);
     const nextRoute = parseRoute();
     setRoute(nextRoute);
     setCatalogFilters(buildFiltersFromRoute(nextRoute));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const handleLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -207,19 +239,54 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Load Home Data on initial mount
+  // Stable card selection callback so `React.memo(MovieCard)` avoids re-renders across Home grids
+  const handleSelectMovie = useCallback(
+    (slug: string) => {
+      navigateTo(`/phim/${slug}`);
+    },
+    [navigateTo]
+  );
+
+  // Load Home Data ONLY when viewing Home (avoids wasted /api/home fetch on /admin, /phim/*, /xem-phim/*)
   useEffect(() => {
+    if (route.view !== 'home' || homeData) return;
+    let cancelled = false;
+    setHomeLoading(true);
     getHome()
       .then((data) => {
+        if (cancelled) return;
         if (data) {
           setHomeData(data);
+          // Non-blocking background anime backfill if `/api/home` omitted anime rows (`FE-02`)
+          if (!data.anime || data.anime.length === 0) {
+            void getMovies({ category: 'hoat-hinh', limit: 12 })
+              .then((animeRes) => {
+                if (cancelled || !animeRes?.items?.length) return;
+                setHomeData((prev) =>
+                  prev && (!prev.anime || prev.anime.length === 0)
+                    ? { ...prev, anime: animeRes.items.slice(0, 12) }
+                    : prev
+                );
+              })
+              .catch(() => {});
+          }
         }
         setHomeLoading(false);
       })
       .catch(() => {
-        setHomeLoading(false);
+        if (!cancelled) setHomeLoading(false);
       });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [route.view, homeData]);
+
+  // Preload WatchPage + hls.js in parallel on direct /xem-phim/* entry
+  useEffect(() => {
+    if (route.view === 'watch') {
+      prefetchWatchBundle();
+    }
+  }, [route.view]);
 
   // Keep URL & Route synchronized when user adjusts FilterBar on a single-dimension catalog URL
   const handleCatalogFilterChange = (newFilters: FilterOptions) => {
@@ -442,7 +509,7 @@ export default function App() {
                             type="button"
                             onClick={() => setLatestViewMode('grid')}
                             aria-pressed={latestViewMode === 'grid'}
-                            className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                               latestViewMode === 'grid'
                                 ? 'bg-lime-500 text-black shadow-sm'
                                 : 'text-[#9ab395] hover:text-[#d8ebd5]'
@@ -455,7 +522,7 @@ export default function App() {
                             type="button"
                             onClick={() => setLatestViewMode('table')}
                             aria-pressed={latestViewMode === 'table'}
-                            className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`min-h-[44px] sm:min-h-[38px] flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                               latestViewMode === 'table'
                                 ? 'bg-lime-500 text-black shadow-sm'
                                 : 'text-[#9ab395] hover:text-[#d8ebd5]'
@@ -469,7 +536,7 @@ export default function App() {
                         <a
                           href="/danh-sach/phim-moi"
                           onClick={(e) => handleLinkClick(e, '/danh-sach/phim-moi')}
-                          className="min-h-[38px] px-2 inline-flex items-center gap-1 text-xs font-bold text-lime-400 hover:text-lime-300 transition-colors cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[38px] px-2 inline-flex items-center gap-1 text-xs font-bold text-lime-400 hover:text-lime-300 transition-colors cursor-pointer"
                         >
                           <span>Xem thêm</span>
                           <ChevronRight className="w-4 h-4" />
@@ -483,15 +550,17 @@ export default function App() {
                           <MovieCard
                             key={movie.slug}
                             movie={movie}
-                            onClick={() => navigateTo(`/phim/${movie.slug}`)}
+                            onSelect={handleSelectMovie}
                           />
                         ))}
                       </div>
                     ) : (
-                      <MovieTableView
-                        movies={homeData?.latest || []}
-                        onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
-                      />
+                      <React.Suspense fallback={<PageLoadingFallback label="Đang tải bảng phim..." />}>
+                        <MovieTableView
+                          movies={homeData?.latest || []}
+                          onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
+                        />
+                      </React.Suspense>
                     )}
                   </section>
 
@@ -520,7 +589,7 @@ export default function App() {
                           <MovieCard
                             key={movie.slug}
                             movie={movie}
-                            onClick={() => navigateTo(`/phim/${movie.slug}`)}
+                            onSelect={handleSelectMovie}
                           />
                         ))}
                       </div>
@@ -552,7 +621,7 @@ export default function App() {
                           <MovieCard
                             key={movie.slug}
                             movie={movie}
-                            onClick={() => navigateTo(`/phim/${movie.slug}`)}
+                            onSelect={handleSelectMovie}
                           />
                         ))}
                       </div>
@@ -584,7 +653,7 @@ export default function App() {
                           <MovieCard
                             key={movie.slug}
                             movie={movie}
-                            onClick={() => navigateTo(`/phim/${movie.slug}`)}
+                            onSelect={handleSelectMovie}
                           />
                         ))}
                       </div>
@@ -616,7 +685,7 @@ export default function App() {
                           <MovieCard
                             key={movie.slug}
                             movie={movie}
-                            onClick={() => navigateTo(`/phim/${movie.slug}`)}
+                            onSelect={handleSelectMovie}
                           />
                         ))}
                       </div>
@@ -651,11 +720,7 @@ export default function App() {
           {/* Watch Movie View */}
           {route.view === 'watch' && route.slug && (
             <div className="max-w-7xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
-              <React.Suspense
-                fallback={
-                  <PageLoadingFallback label="Đang nạp trình phát và dữ liệu tập phim..." />
-                }
-              >
+              <React.Suspense fallback={<WatchPageLoadingFallback />}>
                 <WatchPage
                   slug={route.slug}
                   episodeSlug={route.episodeSlug}
@@ -683,49 +748,55 @@ export default function App() {
           {/* Catalog Views (Category, Genre, Country, Year, Search) */}
           {isCatalogRoute && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-              <CatalogView
-                title={getCatalogMeta().title}
-                subtitle={getCatalogMeta().subtitle}
-                movies={catalogMovies}
-                paginate={catalogPaginate}
-                filters={{
-                  ...catalogFilters,
-                  keyword:
-                    route.view === 'search'
-                      ? route.keyword
-                      : catalogFilters.keyword,
-                }}
-                isLoading={catalogLoading}
-                error={catalogError}
-                onRetry={() => setCatalogRetry((value) => value + 1)}
-                onFilterChange={handleCatalogFilterChange}
-                onFilterReset={handleCatalogFilterReset}
-                onPageChange={(page) =>
-                  setCatalogFilters((prev) => ({ ...prev, page }))
-                }
-                onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
-                onNavigateHome={() => navigateTo('/')}
-              />
+              <React.Suspense fallback={<PageLoadingFallback label="Đang tải danh sách phim..." />}>
+                <CatalogView
+                  title={getCatalogMeta().title}
+                  subtitle={getCatalogMeta().subtitle}
+                  movies={catalogMovies}
+                  paginate={catalogPaginate}
+                  filters={{
+                    ...catalogFilters,
+                    keyword:
+                      route.view === 'search'
+                        ? route.keyword
+                        : catalogFilters.keyword,
+                  }}
+                  isLoading={catalogLoading}
+                  error={catalogError}
+                  onRetry={() => setCatalogRetry((value) => value + 1)}
+                  onFilterChange={handleCatalogFilterChange}
+                  onFilterReset={handleCatalogFilterReset}
+                  onPageChange={(page) =>
+                    setCatalogFilters((prev) => ({ ...prev, page }))
+                  }
+                  onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
+                  onNavigateHome={() => navigateTo('/')}
+                />
+              </React.Suspense>
             </div>
           )}
 
           {/* Favorites View */}
           {route.view === 'favorites' && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-              <MyListPage
-                onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
-                onBack={() => navigateTo('/')}
-              />
+              <React.Suspense fallback={<PageLoadingFallback label="Đang tải phim yêu thích..." />}>
+                <MyListPage
+                  onSelectMovie={(slug) => navigateTo(`/phim/${slug}`)}
+                  onBack={() => navigateTo('/')}
+                />
+              </React.Suspense>
             </div>
           )}
 
           {/* History View */}
           {route.view === 'history' && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-              <HistoryPage
-                onWatch={(slug, ep) => navigateTo(`/xem-phim/${slug}/${ep || 'tap-1'}`)}
-                onBack={() => navigateTo('/')}
-              />
+              <React.Suspense fallback={<PageLoadingFallback label="Đang tải lịch sử xem..." />}>
+                <HistoryPage
+                  onWatch={(slug, ep) => navigateTo(`/xem-phim/${slug}/${ep || 'tap-1'}`)}
+                  onBack={() => navigateTo('/')}
+                />
+              </React.Suspense>
             </div>
           )}
         </ErrorBoundary>

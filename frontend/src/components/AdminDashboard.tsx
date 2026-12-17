@@ -58,18 +58,15 @@ function extractApiError(data: Record<string, unknown>, status: number, fallback
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) => {
-  // Auth state: supports HttpOnly SameSite=Strict cookie (`credentials: 'include'`)
-  // and graceful Bearer token compatibility without storing raw token if cookie succeeds.
-  const [authToken, setAuthToken] = useState<string | null>(() =>
-    typeof window !== 'undefined' ? sessionStorage.getItem(LEGACY_TOKEN_KEY) : null
-  );
+  // Auth state: primary HttpOnly SameSite=Strict cookie (`credentials: 'include'`) — zero raw tokens in sessionStorage (`FE-06` / `ADM-06`)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return Boolean(
-      sessionStorage.getItem(STORAGE_SESSION_FLAG) || sessionStorage.getItem(LEGACY_TOKEN_KEY)
-    );
+    sessionStorage.removeItem(LEGACY_TOKEN_KEY);
+    return Boolean(sessionStorage.getItem(STORAGE_SESSION_FLAG));
   });
   const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
+  const hasFetchedMoviesOnceRef = useRef<boolean>(false);
+  const confirmBusyRef = useRef<boolean>(false);
   useEffect(() => {
     isAuthenticatedRef.current = isAuthenticated;
   }, [isAuthenticated]);
@@ -187,7 +184,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     sessionStorage.removeItem(STORAGE_SESSION_FLAG);
     sessionStorage.removeItem(LEGACY_TOKEN_KEY);
     setIsAuthenticated(false);
-    setAuthToken(null);
     setPasswordInput('');
     setAuthError(
       reason ||
@@ -201,13 +197,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     setCrudModalOpen(false);
   }, []);
 
-  // Universal admin fetch wrapper: always sends credentials: 'include' + optional Bearer fallback
+  // Universal admin fetch wrapper: always sends HttpOnly cookie via `credentials: 'include'`
   const adminFetch = useCallback(
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const headers = new Headers(init?.headers || {});
-      if (authToken && !headers.has('Authorization')) {
-        headers.set('Authorization', `Bearer ${authToken}`);
-      }
       const res = await fetch(input, {
         ...init,
         headers,
@@ -220,7 +213,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       }
       return res;
     },
-    [authToken, handleAuthExpired]
+    [handleAuthExpired]
   );
 
   // Add log entry (never posts to server when unauthenticated / logged out)
@@ -605,9 +598,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     };
   }, [isAuthenticated, stats.crawler_is_running, stats.crawler_auto_enabled, fetchStats]);
 
-  // Debounced Movies Fetch
+  // Debounced Movies Fetch (immediate on initial mount so table renders without 220ms delay)
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      hasFetchedMoviesOnceRef.current = false;
+      return;
+    }
+    if (!hasFetchedMoviesOnceRef.current) {
+      hasFetchedMoviesOnceRef.current = true;
+      void fetchMovies(currentPage, pageSize, searchQuery, filterType, sortBy);
+      return;
+    }
     const timeout = setTimeout(() => {
       void fetchMovies(currentPage, pageSize, searchQuery, filterType, sortBy);
     }, 220);
@@ -699,56 +700,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
       const data = await parseJsonSafe(res);
       if (res.ok && data.success !== false) {
-        const returnedToken = typeof data.token === 'string' ? data.token : null;
-
-        // Verify if HttpOnly session cookie was set so we avoid storing raw token in sessionStorage
-        const cookieProbe = await fetch('/api/admin/stats', {
+        sessionStorage.removeItem(LEGACY_TOKEN_KEY);
+        sessionStorage.setItem(STORAGE_SESSION_FLAG, '1');
+        isAuthenticatedRef.current = true;
+        setIsAuthenticated(true);
+        setPasswordInput('');
+        void fetch('/api/admin/logs', {
+          method: 'POST',
           credentials: 'include',
-          cache: 'no-store',
-        }).catch(() => null);
-
-        if (cookieProbe && cookieProbe.ok) {
-          sessionStorage.removeItem(LEGACY_TOKEN_KEY);
-          sessionStorage.setItem(STORAGE_SESSION_FLAG, '1');
-          setAuthToken(null);
-          isAuthenticatedRef.current = true;
-          setIsAuthenticated(true);
-          setPasswordInput('');
-          const initialStats = (await cookieProbe.json().catch(() => null)) as AdminStats | null;
-          if (initialStats) {
-            applyStatsPayload(initialStats);
-          }
-          void fetch('/api/admin/logs', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              level: 'success',
-              message: 'Đăng nhập phiên quản trị thành công (HttpOnly Session).',
-            }),
-          }).catch(() => undefined);
-        } else if (returnedToken) {
-          sessionStorage.setItem(STORAGE_SESSION_FLAG, '1');
-          sessionStorage.setItem(LEGACY_TOKEN_KEY, returnedToken);
-          setAuthToken(returnedToken);
-          isAuthenticatedRef.current = true;
-          setIsAuthenticated(true);
-          setPasswordInput('');
-          void fetch('/api/admin/logs', {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${returnedToken}`,
-            },
-            body: JSON.stringify({
-              level: 'success',
-              message: 'Đăng nhập phiên quản trị thành công.',
-            }),
-          }).catch(() => undefined);
-        } else {
-          setAuthError('Không thể thiết lập phiên xác thực từ máy chủ.');
-        }
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            level: 'success',
+            message: 'Đăng nhập phiên quản trị thành công (HttpOnly Session).',
+          }),
+        }).catch(() => undefined);
       } else {
         setAuthError(extractApiError(data, res.status, 'Mật khẩu quản trị không chính xác'));
       }
@@ -761,14 +726,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   // Logout: invalidate server session first, clear client state, NEVER fire post-logout addLog!
   const handleLogout = async () => {
-    const tokenToRevoke = authToken;
     isAuthenticatedRef.current = false;
     sessionStorage.removeItem(STORAGE_SESSION_FLAG);
     sessionStorage.removeItem(LEGACY_TOKEN_KEY);
     moviesAbortRef.current?.abort();
 
     setIsAuthenticated(false);
-    setAuthToken(null);
     setPasswordInput('');
     setAuthError(null);
     setLogs([]);
@@ -779,14 +742,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     dismissToast();
 
     try {
-      const headers: Record<string, string> = {};
-      if (tokenToRevoke) {
-        headers.Authorization = `Bearer ${tokenToRevoke}`;
-      }
       await fetch('/api/admin/logout', {
         method: 'POST',
         credentials: 'include',
-        headers,
       });
     } catch {
       // ignore network error on logout
@@ -795,6 +753,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   // Crawler & Cache Operations (strictly checking !res.ok || data.success === false)
   const executeFullCrawl = async () => {
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = true;
     setConfirmBusy(true);
     setActionLoading('start_full');
     addLog('info', 'Lệnh: Bắt đầu đồng bộ toàn bộ kho phim (mode: full)...');
@@ -823,6 +783,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       addLog('error', `Lỗi kích hoạt đồng bộ toàn bộ: ${msg}`);
       showToast('error', msg);
     } finally {
+      confirmBusyRef.current = false;
       setConfirmBusy(false);
       setActionLoading(null);
     }
@@ -952,6 +913,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   // Global Cache Clear (Confirmation Gated)
   const executeClearAllCache = async () => {
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = true;
     setConfirmBusy(true);
     setActionLoading('clear_all_cache');
     addLog('warn', 'Lệnh: Xóa toàn bộ thư mục cache playlist M3U8...');
@@ -987,6 +950,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       addLog('error', `Lỗi xóa toàn bộ cache: ${msg}`);
       showToast('error', msg);
     } finally {
+      confirmBusyRef.current = false;
       setConfirmBusy(false);
       setActionLoading(null);
     }
@@ -1006,6 +970,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   // Single Movie Cache Clear (encodeURIComponent + Confirmation Gated + HTTP 500 Safe)
   const executeClearMovieCache = async (movie: MovieSummary) => {
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = true;
     const slug = movie.slug;
     setConfirmBusy(true);
     setClearingCacheSlug(slug);
@@ -1040,6 +1006,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       addLog('error', `Lỗi xóa cache ${slug}: ${msg}`);
       showToast('error', msg);
     } finally {
+      confirmBusyRef.current = false;
       setConfirmBusy(false);
       setClearingCacheSlug(null);
     }
@@ -1109,6 +1076,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   // Movie CRUD: Delete (Confirmation Gated)
   const executeDeleteMovie = async (movie: MovieSummary) => {
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = true;
     const slug = movie.slug;
     const label = movie.title_vi || movie.name || slug;
     setConfirmBusy(true);
@@ -1141,6 +1110,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       addLog('error', `Lỗi xóa phim ${slug}: ${msg}`);
       showToast('error', msg);
     } finally {
+      confirmBusyRef.current = false;
       setConfirmBusy(false);
       setDeletingMovieSlug(null);
     }

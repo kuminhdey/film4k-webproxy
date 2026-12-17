@@ -4,6 +4,13 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
+// Reset one-shot stale-chunk cache-heal latch after clean JS boot (`FE-05`)
+try {
+  sessionStorage.removeItem('bofilm_cache_healed');
+} catch {
+  // ignore private storage restrictions
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi tải Bơ Film Avocado Cinema">
@@ -14,10 +21,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 // PWA Service Worker Registration & Live Cache Busting
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
-  // Auto reload when new service worker takes control (instant update)
+  // Guard reload so first-visit SW install (`skipWaiting` + `clients.claim`) NEVER forces a double-load (`ADM-02`)
+  const hadExistingController = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!refreshing) {
+    if (hadExistingController && !refreshing) {
       refreshing = true;
       window.location.reload();
     }

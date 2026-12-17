@@ -9,48 +9,9 @@ import { RelatedMoviesRow } from './RelatedMoviesRow';
 import { ErrorBoundary } from './ErrorBoundary';
 import { getImageUrl, sanitizeEmbedUrl } from '../utils';
 import { formatEpisodeLabel } from '../episodeLabel.mjs';
-
-/**
- * Helper to parse numeric episode number from slug (`tap-1`, `s2-tap-5`, `s02e05`) or title (`Tập 5`, `Full`)
- * Prioritizes explicit episode patterns after season prefix so `s2-tap-5` parses `5` instead of `2` (`MED-10`).
- */
-export function parseEpisodeNumber(epSlug?: string, epName?: string): number {
-  if (epSlug) {
-    const seasonEpMatch = epSlug.match(/^s\d+[-_\s]*(?:e|tap|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = epSlug.match(/(?:tap|ep|e)[-_]?(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = epSlug.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  if (epName) {
-    const seasonEpMatch = epName.match(/s\d+[-_\s]*(?:e|tap|tập|ep)[-_\s]*(\d+)/i);
-    if (seasonEpMatch) {
-      const parsed = parseInt(seasonEpMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const tapMatch = epName.match(/(?:tập|tap|ep|episode)\s*(\d+)/i);
-    if (tapMatch) {
-      const parsed = parseInt(tapMatch[1], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    const match = epName.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-  }
-  return 1;
-}
+import { prefetchWatchBundle } from '../utils/prefetch';
+import { prefetchManifest } from '../utils/manifestPrefetch';
+import { parseEpisodeNumber } from '../utils/episode';
 
 /**
  * Standard authentic HLS URL generator matching historical webproxy logic:
@@ -202,20 +163,48 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     setError(null);
     setFailoverNotice(null);
     failedServersRef.current.clear();
-    setActiveServerIndex(initialServerIndex ?? 0);
+    const targetSrvIdx = initialServerIndex ?? 0;
+    setActiveServerIndex(targetSrvIdx);
+    prefetchWatchBundle();
 
     getMovieDetail(slug)
       .then((data) => {
         if (!isMounted) return;
         if (data) {
           setMovie(data);
-          setActiveServerIndex(
+          const srvLen = data.episodes?.length ?? 0;
+          const validSrvIdx =
             initialServerIndex !== undefined &&
-              initialServerIndex >= 0 &&
-              initialServerIndex < (data.episodes?.length ?? 0)
+            initialServerIndex >= 0 &&
+            initialServerIndex < srvLen
               ? initialServerIndex
-              : 0
+              : 0;
+          setActiveServerIndex(validSrvIdx);
+
+          const srvItems = data.episodes?.[validSrvIdx]?.items || data.episodes?.[0]?.items || [];
+          const epIdx = findEpisodeIndex(srvItems, episodeSlug);
+          const targetEp = srvItems[epIdx] || srvItems[0];
+          const seriesFlag =
+            (data.total_episodes !== undefined && Number(data.total_episodes) > 1) ||
+            srvItems.length > 1;
+          const resolvedEpNum =
+            targetEp?.globalIndex || parseEpisodeNumber(targetEp?.slug, targetEp?.name);
+          const fallbackUrl = getEpisodeHlsUrl(
+            data.slug,
+            resolvedEpNum,
+            seriesFlag,
+            validSrvIdx,
+            targetEp?.season
           );
+          const resolvedUrl = normalizeStreamUrl(targetEp?.m3u8 || fallbackUrl, data.slug, {
+            epNum: resolvedEpNum,
+            isSeries: seriesFlag,
+            season: targetEp?.season,
+            serverIndex: validSrvIdx,
+          });
+          if (resolvedUrl) {
+            void prefetchManifest(resolvedUrl);
+          }
         } else {
           setError('Không thể tải thông tin xem phim. Vui lòng thử lại sau.');
         }
@@ -266,18 +255,22 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   if (loading) {
     return (
-      <div className="space-y-6 min-h-[125svh]">
-        <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+      <div className="space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-[44px] w-40 rounded-xl bg-[#071307] border border-lime-500/15" />
+          <div className="h-4 w-44 rounded bg-[#071307]" />
+        </div>
         <div className="w-full">
-          <div className="h-[52px] rounded-t-2xl bg-[#09150a] border border-b-0 border-lime-500/20" />
-          <div className="aspect-video w-full rounded-b-2xl bg-[#050a05] border border-lime-500/20 flex flex-col items-center justify-center text-center">
-            <Loader2 className="w-12 h-12 text-lime-400 animate-spin mb-3" />
-            <p className="text-sm font-semibold text-[#9ab395]">
+          <div className="min-h-[96px] sm:min-h-[52px] rounded-none sm:rounded-t-2xl bg-[#09150a] border-y sm:border sm:border-b-0 border-lime-500/25" />
+          <div className="aspect-video w-full rounded-none sm:rounded-b-2xl bg-black border-x-0 sm:border border-lime-500/25 flex flex-col items-center justify-center text-center">
+            <Loader2 className="w-10 h-10 text-lime-400 animate-spin mb-3" />
+            <p className="text-xs sm:text-sm font-semibold text-[#9ab395]">
               Đang khởi tạo phòng chiếu Bơ Film...
             </p>
           </div>
         </div>
-        <div className="h-64 rounded-2xl bg-[#071307]/60 border border-lime-500/15" />
+        <div className="min-h-[220px] rounded-2xl bg-[#071307]/70 border border-lime-500/15" />
+        <div className="min-h-[320px] rounded-2xl bg-[#071307]/50 border border-lime-500/15" />
       </div>
     );
   }
@@ -411,6 +404,29 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   // Strict origin & protocol check on embedUrl (`CRIT-03`)
   const safeEmbedUrl = sanitizeEmbedUrl(currentEpisode?.embed);
 
+  const nextEpNum = nextEpisode
+    ? nextEpisode.globalIndex || parseEpisodeNumber(nextEpisode.slug, nextEpisode.name)
+    : undefined;
+  const nextRawHlsUrl =
+    isSeries && nextEpisode && nextEpNum !== undefined
+      ? getEpisodeHlsUrl(
+          movie.slug,
+          nextEpNum,
+          true,
+          activeServerIndex,
+          nextEpisode.season
+        )
+      : '';
+  const nextHlsStreamUrl =
+    isSeries && nextEpisode
+      ? normalizeStreamUrl(nextEpisode.m3u8 || nextRawHlsUrl, movie.slug, {
+          epNum: nextEpNum,
+          isSeries: true,
+          season: nextEpisode.season,
+          serverIndex: activeServerIndex,
+        })
+      : undefined;
+
   const serverOptionsForPlayer = servers.map((srv, idx) => ({
     index: idx,
     name: srv.server_name || `Server #${idx + 1}`,
@@ -421,6 +437,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       <VideoPlayer
         embedUrl={safeEmbedUrl}
         m3u8Url={hlsStreamUrl}
+        nextM3u8Url={nextHlsStreamUrl}
         serverIndex={activeServerIndex}
         servers={serverOptionsForPlayer}
         onSelectServer={handleSelectServer}
@@ -431,7 +448,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         episodeSlug={
           currentEpisode?.slug || episodeSlug || (isSingleMovie ? 'full' : 'tap-1')
         }
-        posterUrl={getImageUrl(movie.poster_url || movie.thumb_url)}
+        posterUrl={getImageUrl(movie.thumb_url || movie.poster_url, 'w780')}
         playerMode={playerMode}
         onPlayerModeChange={setPlayerMode}
         nextEpisode={
@@ -568,7 +585,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         <div className="flex items-start gap-4">
           <div className="w-16 h-24 rounded-xl overflow-hidden bg-black/50 flex-shrink-0 border border-lime-500/25 hidden sm:block">
             <img
-              src={getImageUrl(movie.thumb_url || movie.poster_url)}
+              src={getImageUrl(movie.poster_url || movie.thumb_url, 'w185')}
               alt={movie.name}
               width={64}
               height={96}
@@ -581,9 +598,9 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#f4fbf0] tracking-tight">
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#f4fbf0] tracking-tight">
               {movie.name}
-            </h2>
+            </h1>
             {movie.original_name && (
               <p className="text-xs sm:text-sm font-semibold text-lime-400 mt-0.5">
                 {movie.original_name}
