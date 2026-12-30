@@ -1776,6 +1776,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     (trackId: number) => {
       setCurrentSubtitleTrack(trackId);
       if (hlsRef.current) {
+        if (trackId >= 0) {
+          hlsRef.current.subtitleDisplay = true;
+        }
         hlsRef.current.subtitleTrack = trackId;
       }
       if (videoRef.current && subtitle?.name) {
@@ -2276,6 +2279,30 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         });
         hlsRef.current = hls;
 
+        const applyPreferredSubtitle = (subs: HlsSubtitleTrackOption[]) => {
+          if (subs.length === 0) {
+            hls.subtitleTrack = -1;
+            setCurrentSubtitleTrack(-1);
+            return;
+          }
+          const savedSub = localStorage.getItem('bofilm_player_subtitle');
+          if (savedSub === 'off') {
+            hls.subtitleTrack = -1;
+            setCurrentSubtitleTrack(-1);
+            return;
+          }
+          const match = savedSub
+            ? subs.find((s) => s.name === savedSub || String(s.id) === savedSub)
+            : undefined;
+          const viSub = subs.find((s) => isVietnameseTrack(s.name, s.lang));
+          const subId = match ? match.id : viSub ? viSub.id : subs[0].id;
+          hls.subtitleDisplay = true;
+          if (hls.subtitleTrack !== subId) {
+            hls.subtitleTrack = subId;
+          }
+          setCurrentSubtitleTrack(subId);
+        };
+
         hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
           setIsInitializingHls(false);
           retryCountRef.current = 0;
@@ -2381,34 +2408,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             sortTracksForDisplay(parsedSubs)
           );
           setHlsSubtitleTracks(visibleSubs);
-
-          if (visibleSubs.length > 0) {
-            const savedSub = localStorage.getItem('bofilm_player_subtitle');
-            if (savedSub === 'off') {
-              hls.subtitleTrack = -1;
-              setCurrentSubtitleTrack(-1);
-            } else if (savedSub) {
-              const match = visibleSubs.find(
-                (s) => s.name === savedSub || String(s.id) === savedSub
-              );
-              const subId = match
-                ? match.id
-                : visibleSubs.find((s) => isVietnameseTrack(s.name, s.lang))?.id ??
-                  visibleSubs[0].id;
-              hls.subtitleTrack = subId;
-              setCurrentSubtitleTrack(subId);
-            } else {
-              const viSub = visibleSubs.find((s) =>
-                isVietnameseTrack(s.name, s.lang)
-              );
-              const subId = viSub ? viSub.id : visibleSubs[0].id;
-              hls.subtitleTrack = subId;
-              setCurrentSubtitleTrack(subId);
-            }
-          } else {
-            hls.subtitleTrack = -1;
-            setCurrentSubtitleTrack(-1);
-          }
+          applyPreferredSubtitle(visibleSubs);
 
           if (savedPosition > 0 && Math.abs(video.currentTime - savedPosition) > 1) {
             video.currentTime = savedPosition;
@@ -2486,17 +2486,25 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 default: tr.default,
               })
             );
-            setHlsSubtitleTracks(
-              filterSubtitleTracksForVietnameseOnly(
-                sortTracksForDisplay(parsedSubs)
-              )
+            const visibleSubs = filterSubtitleTracksForVietnameseOnly(
+              sortTracksForDisplay(parsedSubs)
             );
+            setHlsSubtitleTracks(visibleSubs);
+            applyPreferredSubtitle(visibleSubs);
           }
         });
 
         hls.on(HlsClass.Events.SUBTITLE_TRACK_SWITCH, (_event, data) => {
           if (typeof data.id === 'number') {
-            setCurrentSubtitleTrack(data.id);
+            if (data.id >= 0) {
+              setCurrentSubtitleTrack(data.id);
+            } else if (
+              localStorage.getItem('bofilm_player_subtitle') === 'off' ||
+              !hls.subtitleTracks ||
+              hls.subtitleTracks.length === 0
+            ) {
+              setCurrentSubtitleTrack(-1);
+            }
           }
         });
 
@@ -4571,25 +4579,41 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                                             <Check className="w-3.5 h-3.5 stroke-[3]" />
                                           )}
                                       </button>
-                                      {hlsSubtitleTracks.map((st) => (
-                                        <button
-                                          key={st.id}
-                                          type="button"
-                                          onClick={() => handleSubtitleSelect(st.id)}
-                                          className={`min-h-[36px] w-full px-2.5 py-1.5 rounded-xl text-xs font-bold text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                                            currentSubtitleTrack === st.id &&
-                                            !subtitle?.enabled
-                                              ? 'bg-lime-500 text-black font-extrabold'
-                                              : 'text-[#cbe1c8] hover:bg-white/10 hover:text-white'
-                                          }`}
-                                        >
-                                          <span className="truncate">{st.name}</span>
-                                          {currentSubtitleTrack === st.id &&
-                                            !subtitle?.enabled && (
-                                              <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                      {hlsSubtitleTracks.map((st) => {
+                                        const isSubActive =
+                                          currentSubtitleTrack === st.id && !subtitle?.enabled;
+                                        const subBadge = getTrackLanguageBadge(st.name, st.lang);
+                                        return (
+                                          <button
+                                            key={st.id}
+                                            type="button"
+                                            onClick={() => handleSubtitleSelect(st.id)}
+                                            className={`min-h-[36px] w-full px-2.5 py-1.5 rounded-xl text-xs font-bold text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                              isSubActive
+                                                ? 'bg-lime-500 text-black font-extrabold'
+                                                : 'text-[#cbe1c8] hover:bg-white/10 hover:text-white'
+                                            }`}
+                                          >
+                                            <span className="flex items-center gap-1.5 min-w-0">
+                                              <span className="truncate">{st.name}</span>
+                                              {subBadge && (
+                                                <span
+                                                  className={`shrink-0 text-[10px] px-1.5 py-px rounded font-extrabold ${
+                                                    isSubActive
+                                                      ? 'bg-black/20 text-black'
+                                                      : 'bg-lime-500/20 text-lime-300'
+                                                  }`}
+                                                >
+                                                  {subBadge}
+                                                </span>
+                                              )}
+                                            </span>
+                                            {isSubActive && (
+                                              <Check className="w-3.5 h-3.5 stroke-[3] flex-shrink-0" />
                                             )}
-                                        </button>
-                                      ))}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
                                   )}
 

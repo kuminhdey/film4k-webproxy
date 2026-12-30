@@ -183,3 +183,25 @@ test('filterSubtitleTracksForVietnameseOnly returns only Vietnamese subtitles or
   ];
   assert.deepEqual(filterSubtitleTracksForVietnameseOnly(foreignOnlySubs), []);
 });
+
+test('handles NFD Vietnamese text, custom studio labels, and avoids Lithuanian LT false positive', () => {
+  // Real case from Film4k: dream-in-red-mansions has NFD text + LANGUAGE="und"
+  assert.equal(isVietnameseTrack('Thuy\u00ea\u0301t minh (Thu Hi\u1ec1n)', 'und'), true);
+  assert.equal(isVietnameseTrack('ADT (Stereo)', 'vie'), true);
+  assert.equal(isVietnameseTrack('VAV (Stereo)', 'vie'), true);
+  assert.equal(isVietnameseTrack('3cTWeB @ 3ChangTrai.com', 'vie'), true);
+  assert.equal(isVietnameseTrack('SDT', 'vie'), true);
+  assert.equal(isVietnameseTrack('Film4k.net', 'vie'), true);
+
+  assert.equal(getTrackLanguageBadge('ADT (Stereo)', 'vie'), 'Tiếng Việt');
+  assert.equal(getTrackLanguageBadge('VAV (Stereo)', 'vie'), 'Tiếng Việt');
+  assert.equal(getTrackLanguageBadge('3cTWeB @ 3ChangTrai.com', 'vie'), 'Tiếng Việt');
+  assert.equal(getTrackLanguageBadge('SDT', 'vie'), 'Tiếng Việt');
+  assert.equal(getTrackLanguageBadge('Film4k.net', 'vie'), 'Tiếng Việt');
+  assert.equal(getTrackLanguageBadge('Thuyết Minh', 'vie'), null);
+  assert.equal(getTrackLanguageBadge('Lồng Tiếng', 'vie'), null);
+  assert.equal(getTrackLanguageBadge('Việt Nam - Film4k.Net', 'vie'), null);
+
+  // Must not false-positive Lithuanian (LT)
+  assert.equal(isVietnameseTrack('Lithuanian (LT)', 'lit'), false);
+});

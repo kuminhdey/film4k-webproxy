@@ -13,15 +13,97 @@ export interface RawMediaTrack {
   };
 }
 
+export const foldVietnameseToAscii = (input: string): string =>
+  (input || '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+export const hasVietnameseSpecificChars = (input: string): boolean =>
+  /[ăắằẳẵặảãạấầẩẫậđẻẽẹếềểễệỉĩịỏõọốồổỗộơớờởỡợủũụưứừửữựỷỹỵ\u0309\u0323\u031B]/i.test(
+    input || ''
+  );
+
+const STRONG_VI_PHRASES = [
+  'viet',
+  'tieng viet',
+  'thuyet minh',
+  'thuyetminh',
+  'long tieng',
+  'longtieng',
+  'vietsub',
+  'sub viet',
+  'phu de viet',
+  'giong nam',
+  'giong nu',
+  'lac phi',
+  'lac-phi',
+];
+
+const STUDIO_VI_KEYWORDS = [
+  'uslt',
+  'ffvn',
+  'sanyang',
+  'sctv',
+  'htv',
+  'vtc9',
+  'vieon',
+  '3changtrai',
+];
+
+const hasStandaloneToken = (text: string, tokens: string[]): boolean => {
+  const parts = text.split(/[^a-z0-9]+/).filter(Boolean);
+  return parts.some((p) => tokens.includes(p));
+};
+
 export const isVietnameseTrack = (name: string, lang?: string): boolean => {
   const l = (lang || '').trim().toLowerCase();
-  const n = (name || '').trim().toLowerCase();
-  if (l === 'vi' || l === 'vie' || l.startsWith('vi-') || l.startsWith('vie-')) {
+  if (
+    l === 'vi' ||
+    l === 'vie' ||
+    l === 'vn' ||
+    l.startsWith('vi-') ||
+    l.startsWith('vie-')
+  ) {
     return true;
   }
-  return /(?:^|[\s([_-])(vi|vie|vn)(?:$|[\s)\]_-])|viet|tiếng việt|tieng viet|thuyết minh|lồng tiếng|thuyet minh|long tieng/i.test(
-    n
-  );
+
+  const folded = foldVietnameseToAscii(name || '');
+  if (STRONG_VI_PHRASES.some((p) => folded.includes(p))) {
+    return true;
+  }
+
+  const langUnset =
+    !l || l === 'und' || l === 'zxx' || l === 'mul' || l === 'mis';
+  if (langUnset) {
+    if (hasVietnameseSpecificChars(name || '')) {
+      return true;
+    }
+    if (STUDIO_VI_KEYWORDS.some((k) => folded.includes(k))) {
+      return true;
+    }
+    if (
+      hasStandaloneToken(folded, [
+        'vi',
+        'vie',
+        'vn',
+        'tm',
+        'lt',
+        'vtv',
+        'vav',
+        'adt',
+      ])
+    ) {
+      return true;
+    }
+  } else if (hasStandaloneToken(folded, ['vi', 'vie', 'vn'])) {
+    return true;
+  }
+
+  return false;
 };
 
 export const isEnglishTrack = (name: string, lang?: string): boolean => {
@@ -161,15 +243,16 @@ export const getTrackLanguageBadge = (
   name: string,
   lang?: string
 ): string | null => {
+  const folded = foldVietnameseToAscii(name || '');
   if (
     isVietnameseTrack(name, lang) &&
-    !/việt|vietnamese|tieng viet/i.test(name || '')
+    !/vietnamese|tieng viet|viet nam|thuyet minh|long tieng/.test(folded)
   ) {
     return 'Tiếng Việt';
   }
   if (
     isEnglishTrack(name, lang) &&
-    !/english|tiếng anh|tieng anh/i.test(name || '')
+    !/english|tieng anh/.test(folded)
   ) {
     return 'Tiếng Anh';
   }

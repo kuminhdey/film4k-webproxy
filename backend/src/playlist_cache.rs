@@ -1924,29 +1924,127 @@ fn has_standalone_token(text: &str, tokens: &[&str]) -> bool {
     false
 }
 
+fn fold_vietnamese_to_ascii(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for c in input.chars() {
+        // Skip Unicode combining diacritical marks (handles NFD-decomposed Vietnamese)
+        if matches!(c, '\u{0300}'..='\u{036F}') {
+            continue;
+        }
+        let mapped = match c {
+            'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ấ' | 'ầ'
+            | 'ẩ' | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ắ' | 'Ằ' | 'Ẳ' | 'Ẵ'
+            | 'Ặ' | 'Â' | 'Ấ' | 'Ầ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
+            'đ' | 'Đ' => 'd',
+            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ'
+            | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ế' | 'Ề' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
+            'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
+            'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ớ' | 'ờ'
+            | 'ở' | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ố' | 'Ồ' | 'Ổ' | 'Ỗ'
+            | 'Ộ' | 'Ơ' | 'Ớ' | 'Ờ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
+            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ'
+            | 'Ũ' | 'Ụ' | 'Ư' | 'Ứ' | 'Ừ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
+            'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
+            other => other,
+        };
+        for lc in mapped.to_lowercase() {
+            out.push(lc);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn has_vietnamese_specific_chars(input: &str) -> bool {
+    input.chars().any(|c| {
+        matches!(
+            c,
+            'ă' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ'
+                | 'Ă' | 'Ắ' | 'Ằ' | 'Ẳ' | 'Ẵ' | 'Ặ'
+                | 'ả' | 'ã' | 'ạ' | 'ấ' | 'ầ' | 'ẩ' | 'ẫ' | 'ậ'
+                | 'Ả' | 'Ã' | 'Ạ' | 'Ấ' | 'Ầ' | 'Ẩ' | 'Ẫ' | 'Ậ'
+                | 'đ' | 'Đ'
+                | 'ẻ' | 'ẽ' | 'ẹ' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ'
+                | 'Ẻ' | 'Ẽ' | 'Ẹ' | 'Ế' | 'Ề' | 'Ể' | 'Ễ' | 'Ệ'
+                | 'ỉ' | 'ĩ' | 'ị' | 'Ỉ' | 'Ĩ' | 'Ị'
+                | 'ỏ' | 'õ' | 'ọ' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ'
+                | 'Ỏ' | 'Õ' | 'Ọ' | 'Ố' | 'Ồ' | 'Ổ' | 'Ỗ' | 'Ộ'
+                | 'ơ' | 'ớ' | 'ờ' | 'ở' | 'ỡ' | 'ợ'
+                | 'Ơ' | 'Ớ' | 'Ờ' | 'Ở' | 'Ỡ' | 'Ợ'
+                | 'ủ' | 'ũ' | 'ụ'
+                | 'Ủ' | 'Ũ' | 'Ụ'
+                | 'ư' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự'
+                | 'Ư' | 'Ứ' | 'Ừ' | 'Ử' | 'Ữ' | 'Ự'
+                | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỷ' | 'Ỹ' | 'Ỵ'
+                | '\u{0309}' | '\u{0323}' | '\u{031B}'
+        )
+    })
+}
+
 fn is_vietnamese_media_line(line: &str) -> bool {
-    if let Some(lang) = extract_m3u8_attr(line, "LANGUAGE") {
-        let l = lang.trim().to_lowercase();
-        if l == "vi" || l == "vie" || l.starts_with("vi-") || l.starts_with("vie-") {
+    let lang = extract_m3u8_attr(line, "LANGUAGE")
+        .map(|v| v.trim().to_lowercase())
+        .unwrap_or_default();
+    if lang == "vi" || lang == "vie" || lang == "vn" || lang.starts_with("vi-") || lang.starts_with("vie-") {
+        return true;
+    }
+
+    let Some(name) = extract_m3u8_attr(line, "NAME") else {
+        return false;
+    };
+    let folded = fold_vietnamese_to_ascii(&name);
+
+    const STRONG_VI_PHRASES: &[&str] = &[
+        "viet",
+        "tieng viet",
+        "thuyet minh",
+        "thuyetminh",
+        "long tieng",
+        "longtieng",
+        "vietsub",
+        "sub viet",
+        "phu de viet",
+        "giong nam",
+        "giong nu",
+        "lac phi",
+        "lac-phi",
+    ];
+    if STRONG_VI_PHRASES.iter().any(|p| folded.contains(p)) {
+        return true;
+    }
+
+    let lang_unset = lang.is_empty() || matches!(lang.as_str(), "und" | "zxx" | "mul" | "mis");
+    if lang_unset {
+        if has_vietnamese_specific_chars(&name) {
             return true;
         }
-    }
-    if let Some(name) = extract_m3u8_attr(line, "NAME") {
-        let n = name.trim().to_lowercase();
-        if n.contains("viet")
-            || n.contains("tiếng việt")
-            || n.contains("tieng viet")
-            || n.contains("thuyết minh")
-            || n.contains("thuyet minh")
-            || n.contains("lồng tiếng")
-            || n.contains("long tieng")
-            || n.contains("vietsub")
-            || has_standalone_token(&n, &["vi", "vie", "vn"])
-        {
+        const STUDIO_VI_KEYWORDS: &[&str] = &[
+            "uslt",
+            "ffvn",
+            "sanyang",
+            "sctv",
+            "htv",
+            "vtc9",
+            "vieon",
+            "3changtrai",
+        ];
+        if STUDIO_VI_KEYWORDS.iter().any(|k| folded.contains(k)) {
             return true;
         }
+        if has_standalone_token(&folded, &["vi", "vie", "vn", "tm", "lt", "vtv", "vav", "adt"]) {
+            return true;
+        }
+    } else if has_standalone_token(&folded, &["vi", "vie", "vn"]) {
+        return true;
     }
+
     false
+}
+
+fn is_original_audio_line(line: &str) -> bool {
+    let name_lower = extract_m3u8_attr(line, "NAME")
+        .unwrap_or_default()
+        .to_lowercase();
+    name_lower.contains("[original]") || name_lower.contains("(original)")
 }
 
 fn is_english_media_line(line: &str) -> bool {
@@ -2122,12 +2220,17 @@ pub fn filter_master_playlist_vietnamese_only(master_content: &str) -> String {
     } else {
         let mut best_by_group: HashMap<String, (usize, i32)> = HashMap::new();
         for e in &audio_entries {
+            let is_original = is_original_audio_line(&e.line);
             let is_en = is_english_media_line(&e.line);
             let is_stereo = is_stereo_audio_line(&e.line);
             let is_default = extract_m3u8_attr(&e.line, "DEFAULT")
                 .map(|v| v.eq_ignore_ascii_case("YES"))
                 .unwrap_or(false);
-            let score = if is_en && is_stereo {
+            let score = if is_original && is_stereo {
+                600
+            } else if is_original {
+                550
+            } else if is_en && is_stereo {
                 500
             } else if is_en {
                 400
@@ -3685,5 +3788,44 @@ v.m3u8
         assert!(!filtered.contains("SUBTITLES="));
         assert!(filtered.contains("AUDIO=\"aud\""));
         assert!(filtered.contains("v.m3u8"));
+    }
+
+    #[test]
+    fn test_filter_master_detects_nfd_vietnamese_and_und_dub_names() {
+        let master = "#EXTM3U\n\
+#EXT-X-VERSION:7\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Thuy\u{00ea}\u{0301}t minh (Thu Hi\u{1ec1}n)\",LANGUAGE=\"und\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a1.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"ADT (Stereo)\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a2.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"VAV (Stereo)\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a3.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"3cTWeB @ 3ChangTrai.com\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a4.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Lac-Phi - FILM4K.PL\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"s66.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Lithuanian (LT)\",LANGUAGE=\"lit\",CHANNELS=\"2\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a5.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Latvian\",LANGUAGE=\"lav\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a6.m3u8\"\n\
+#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,AUDIO=\"aud\"\n\
+v.m3u8\n";
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 5);
+        assert!(filtered.contains("a1.m3u8"));
+        assert!(filtered.contains("a2.m3u8"));
+        assert!(filtered.contains("a3.m3u8"));
+        assert!(filtered.contains("a4.m3u8"));
+        assert!(filtered.contains("s66.m3u8"));
+        assert!(!filtered.contains("Lithuanian"));
+        assert!(!filtered.contains("Latvian"));
+    }
+
+    #[test]
+    fn test_filter_master_prefers_original_tag_over_english_dub_when_no_vi_audio() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English (Dub)",LANGUAGE="eng",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Korean [Original]",LANGUAGE="kor",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a1.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,AUDIO="aud"
+v.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert!(filtered.contains("a1.m3u8"));
+        assert!(!filtered.contains("a0.m3u8"));
     }
 }
