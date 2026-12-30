@@ -116,6 +116,16 @@ pub fn should_route_via_upstream_proxy_with_flag(host: &str, proxy_all: bool) ->
         || host_lower.ends_with(".film4k.net")
         || host_lower == "fiml4k.fun"
         || host_lower.ends_with(".fiml4k.fun")
+        || host_lower == "film4k.pl"
+        || host_lower.ends_with(".film4k.pl")
+}
+
+pub fn is_direct_segment_path(path: &str) -> bool {
+    path.starts_with("/apng/")
+        || path.starts_with("/tt/")
+        || path.starts_with("/ugs/")
+        || path.starts_with("/ug/")
+        || path.starts_with("/part/")
 }
 
 pub fn should_route_via_upstream_proxy(host: &str) -> bool {
@@ -156,6 +166,9 @@ pub fn build_safe_http_client(timeout_secs: u64) -> Client {
 static SHARED_SAFE_CLIENT: LazyLock<Client> = LazyLock::new(|| build_direct_safe_http_client(15));
 static SHARED_PROXIED_CLIENT: LazyLock<Option<Client>> =
     LazyLock::new(|| build_proxied_http_client(15));
+static SHARED_STREAM_CLIENT: LazyLock<Client> = LazyLock::new(|| build_direct_safe_http_client(120));
+static SHARED_PROXIED_STREAM_CLIENT: LazyLock<Option<Client>> =
+    LazyLock::new(|| build_proxied_http_client(120));
 
 pub fn shared_safe_http_client() -> &'static Client {
     &SHARED_SAFE_CLIENT
@@ -165,9 +178,27 @@ pub fn select_http_client_for_url<'a>(
     direct_client: &'a Client,
     target_url: &Url,
 ) -> &'a Client {
+    select_http_client_for_url_with_proxied(
+        direct_client,
+        SHARED_PROXIED_CLIENT.as_ref(),
+        target_url,
+    )
+}
+
+fn select_http_client_for_url_with_proxied<'a>(
+    direct_client: &'a Client,
+    proxied_client: Option<&'a Client>,
+    target_url: &Url,
+) -> &'a Client {
+    let proxy_all = std::env::var("UPSTREAM_PROXY_ALL")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    if !proxy_all && is_direct_segment_path(target_url.path()) {
+        return direct_client;
+    }
     if let Some(host) = target_url.host_str() {
-        if should_route_via_upstream_proxy(host) {
-            if let Some(proxied) = SHARED_PROXIED_CLIENT.as_ref() {
+        if should_route_via_upstream_proxy_with_flag(host, proxy_all) {
+            if let Some(proxied) = proxied_client {
                 return proxied;
             }
         }
@@ -246,11 +277,16 @@ static REFRESH_RATE_LIMIT: LazyLock<
 pub const ALLOWED_DOMAINS: &[&str] = &[
     "film4k.net",
     "fiml4k.fun",
+    "film4k.pl",
     "tiktokcdn.com",
+    "tiktokcdn-us.com",
+    "tiktokcdn-eu.com",
+    "tiktokcdn-in.com",
     "akamaicdn.net",
     "byteoversea.com",
     "ibytedtos.com",
     "ibyteimg.com",
+    "media-amazon.com",
     "tmdb.org",
 ];
 
@@ -1330,17 +1366,26 @@ pub async fn handle_stream_proxy(
         }
     }
 
-    let upstream_referer = if parsed_url
-        .host_str()
-        .is_some_and(|h| h.ends_with("fiml4k.fun") || h.ends_with("film4k.net"))
-    {
+    let upstream_referer = if parsed_url.host_str().is_some_and(|h| {
+        h.ends_with("fiml4k.fun") || h.ends_with("film4k.net") || h.ends_with("film4k.pl")
+    }) {
         Some("https://fiml4k.fun/")
     } else {
         None
     };
 
+    let fetch_client = if !target_str.contains(".m3u8") {
+        select_http_client_for_url_with_proxied(
+            &SHARED_STREAM_CLIENT,
+            SHARED_PROXIED_STREAM_CLIENT.as_ref(),
+            &parsed_url,
+        )
+    } else {
+        &state.http_client
+    };
+
     let (upstream_resp, final_url) = match fetch_stream_with_client_and_referer(
-        &state.http_client,
+        fetch_client,
         &parsed_url,
         headers.get(header::RANGE),
         5,
@@ -1573,6 +1618,9 @@ pub async fn handle_stream_proxy(
         }
         if let Some(cr) = upstream_resp.headers().get(header::CONTENT_RANGE) {
             resp_builder = resp_builder.header(header::CONTENT_RANGE, cr);
+        }
+        if status.is_success() {
+            resp_builder = resp_builder.header(header::CACHE_CONTROL, "public, max-age=86400");
         }
         resp_builder = resp_builder
             .header(header::ACCEPT_RANGES, "bytes")
@@ -2132,5 +2180,39 @@ https://v16m-default.akamaicdn.net/chunk01.image
             collected[1].as_ref().unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
+    }
+
+    #[test]
+    fn test_film4k_pl_allowlist_and_direct_segment_routing() {
+        assert!(is_allowed_origin("film4k.pl"));
+        assert!(is_allowed_origin("cdn.film4k.pl"));
+        assert!(is_allowed_origin("media-amazon.com"));
+        assert!(is_allowed_origin("v16.tiktokcdn-us.com"));
+
+        assert!(is_direct_segment_path("/apng/abc123"));
+        assert!(is_direct_segment_path("/tt/xyz789"));
+        assert!(is_direct_segment_path("/ugs/seg"));
+        assert!(is_direct_segment_path("/ug/seg"));
+        assert!(is_direct_segment_path("/part/seg"));
+        assert!(!is_direct_segment_path("/api/title/spider-man"));
+        assert!(!is_direct_segment_path("/api/hls/token/master.m3u8"));
+
+        let direct = build_direct_safe_http_client(15);
+        let proxied = build_direct_safe_http_client(15);
+
+        let apng_url = Url::parse("https://fiml4k.fun/apng/abc123").unwrap();
+        let chosen_apng =
+            select_http_client_for_url_with_proxied(&direct, Some(&proxied), &apng_url);
+        assert!(std::ptr::eq(chosen_apng, &direct));
+
+        let api_url = Url::parse("https://fiml4k.fun/api/title/foo").unwrap();
+        let chosen_api =
+            select_http_client_for_url_with_proxied(&direct, Some(&proxied), &api_url);
+        assert!(std::ptr::eq(chosen_api, &proxied));
+
+        let pl_api_url = Url::parse("https://film4k.pl/api/title/foo").unwrap();
+        let chosen_pl_api =
+            select_http_client_for_url_with_proxied(&direct, Some(&proxied), &pl_api_url);
+        assert!(std::ptr::eq(chosen_pl_api, &proxied));
     }
 }

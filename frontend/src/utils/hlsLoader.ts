@@ -47,12 +47,30 @@ export function stripPngHeader(buffer: ArrayBufferLike): ArrayBufferLike {
     return buffer;
   }
 
-  // First method: Standard PNG chunk parser searching for 'IEND' chunk
+  // First method: Standard PNG chunk parser searching for Film4k APNG 'raWa' chunk or legacy 'IEND' trailer
   const dataView = new DataView(buffer);
   let offset = PNG_SIG.length;
 
-  while (offset + 12 <= bytes.length) {
+  while (offset + 8 <= bytes.length) {
     const chunkLength = dataView.getUint32(offset, false);
+
+    // Check for Film4k APNG custom 'raWa' chunk: 114, 97, 87, 97 ('r', 'a', 'W', 'a')
+    if (
+      bytes[offset + 4] === 114 &&
+      bytes[offset + 5] === 97 &&
+      bytes[offset + 6] === 87 &&
+      bytes[offset + 7] === 97
+    ) {
+      const dataStart = offset + 8;
+      if (dataStart + chunkLength <= bytes.length) {
+        return buffer.slice(dataStart, dataStart + chunkLength);
+      }
+      return buffer;
+    }
+
+    if (offset + 12 > bytes.length) {
+      break;
+    }
     const chunkEnd = offset + 12 + chunkLength;
     if (chunkEnd > bytes.length) {
       break;
