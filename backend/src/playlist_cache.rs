@@ -1875,17 +1875,393 @@ pub fn parse_master_and_extract_subs_for_server(
     parse_master_and_extract_subs_for_season_server(content, master_url, None, server)
 }
 
+fn extract_m3u8_attr(line: &str, key: &str) -> Option<String> {
+    let prefix = format!("{}=", key);
+    let rest = line.split_once(':').map(|(_, r)| r).unwrap_or(line);
+    let mut pos = 0usize;
+    let bytes = rest.as_bytes();
+    while pos < bytes.len() {
+        while pos < bytes.len() && (bytes[pos] == b',' || bytes[pos] == b' ' || bytes[pos] == b'\t') {
+            pos += 1;
+        }
+        if rest[pos..].starts_with(&prefix) {
+            let val_start = pos + prefix.len();
+            if val_start < bytes.len() && bytes[val_start] == b'"' {
+                let inner = &rest[val_start + 1..];
+                if let Some(end_q) = inner.find('"') {
+                    return Some(inner[..end_q].to_string());
+                }
+                return Some(inner.to_string());
+            } else {
+                let inner = &rest[val_start..];
+                let end = inner.find(',').unwrap_or(inner.len());
+                return Some(inner[..end].trim().to_string());
+            }
+        }
+        // Advance past current attribute key=value (respecting quoted commas)
+        let mut in_quotes = false;
+        while pos < bytes.len() {
+            let b = bytes[pos];
+            if b == b'"' {
+                in_quotes = !in_quotes;
+            } else if b == b',' && !in_quotes {
+                pos += 1;
+                break;
+            }
+            pos += 1;
+        }
+    }
+    None
+}
+
+fn has_standalone_token(text: &str, tokens: &[&str]) -> bool {
+    let lower = text.to_lowercase();
+    for raw in lower.split(|c: char| !c.is_alphanumeric()) {
+        if tokens.contains(&raw) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_vietnamese_media_line(line: &str) -> bool {
+    if let Some(lang) = extract_m3u8_attr(line, "LANGUAGE") {
+        let l = lang.trim().to_lowercase();
+        if l == "vi" || l == "vie" || l.starts_with("vi-") || l.starts_with("vie-") {
+            return true;
+        }
+    }
+    if let Some(name) = extract_m3u8_attr(line, "NAME") {
+        let n = name.trim().to_lowercase();
+        if n.contains("viet")
+            || n.contains("tiếng việt")
+            || n.contains("tieng viet")
+            || n.contains("thuyết minh")
+            || n.contains("thuyet minh")
+            || n.contains("lồng tiếng")
+            || n.contains("long tieng")
+            || n.contains("vietsub")
+            || has_standalone_token(&n, &["vi", "vie", "vn"])
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_english_media_line(line: &str) -> bool {
+    if let Some(lang) = extract_m3u8_attr(line, "LANGUAGE") {
+        let l = lang.trim().to_lowercase();
+        if l == "en" || l == "eng" || l.starts_with("en-") || l.starts_with("eng-") {
+            return true;
+        }
+    }
+    if let Some(name) = extract_m3u8_attr(line, "NAME") {
+        let n = name.trim().to_lowercase();
+        if n.contains("english")
+            || n.contains("tiếng anh")
+            || n.contains("tieng anh")
+            || has_standalone_token(&n, &["eng", "en"])
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_stereo_audio_line(line: &str) -> bool {
+    if let Some(ch) = extract_m3u8_attr(line, "CHANNELS") {
+        let ch_trim = ch.trim();
+        if ch_trim == "2" {
+            return true;
+        }
+        if ch_trim == "6" || ch_trim == "8" {
+            return false;
+        }
+    }
+    let name_lower = extract_m3u8_attr(line, "NAME")
+        .unwrap_or_default()
+        .to_lowercase();
+    if name_lower.contains("stereo") || name_lower.contains("2ch") {
+        return true;
+    }
+    !(name_lower.contains("6ch")
+        || name_lower.contains("8ch")
+        || name_lower.contains("5.1")
+        || name_lower.contains("7.1")
+        || name_lower.contains("eac3")
+        || name_lower.contains("ac3"))
+}
+
+fn split_m3u8_tag_attrs(line: &str) -> (&str, Vec<String>) {
+    let Some((tag, rest)) = line.split_once(':') else {
+        return (line, Vec::new());
+    };
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut in_quotes = false;
+    let bytes = rest.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'"' {
+            in_quotes = !in_quotes;
+        } else if b == b',' && !in_quotes {
+            let seg = rest[start..i].trim();
+            if !seg.is_empty() {
+                parts.push(seg.to_string());
+            }
+            start = i + 1;
+        }
+    }
+    let tail = rest[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail.to_string());
+    }
+    (tag, parts)
+}
+
+fn set_media_default_flags(line: &str, is_default: bool, is_autoselect: bool) -> String {
+    let (tag, attrs) = split_m3u8_tag_attrs(line);
+    if attrs.is_empty() {
+        return line.to_string();
+    }
+    let def_val = if is_default { "YES" } else { "NO" };
+    let auto_val = if is_autoselect { "YES" } else { "NO" };
+    let mut out = Vec::with_capacity(attrs.len() + 2);
+    let mut saw_def = false;
+    let mut saw_auto = false;
+    for attr in attrs {
+        if attr.starts_with("DEFAULT=") {
+            out.push(format!("DEFAULT={}", def_val));
+            saw_def = true;
+        } else if attr.starts_with("AUTOSELECT=") {
+            out.push(format!("AUTOSELECT={}", auto_val));
+            saw_auto = true;
+        } else {
+            out.push(attr);
+        }
+    }
+    if !saw_def {
+        out.push(format!("DEFAULT={}", def_val));
+    }
+    if !saw_auto {
+        out.push(format!("AUTOSELECT={}", auto_val));
+    }
+    format!("{}:{}", tag, out.join(","))
+}
+
+fn strip_stream_inf_attr(line: &str, key: &str) -> String {
+    let (tag, attrs) = split_m3u8_tag_attrs(line);
+    if attrs.is_empty() {
+        return line.to_string();
+    }
+    let prefix = format!("{}=", key);
+    let out: Vec<String> = attrs
+        .into_iter()
+        .filter(|attr| !attr.starts_with(&prefix))
+        .collect();
+    if out.is_empty() {
+        tag.to_string()
+    } else {
+        format!("{}:{}", tag, out.join(","))
+    }
+}
+
+/// Filter an HLS master playlist so only Vietnamese audio and Vietnamese subtitle tracks
+/// remain. When a movie has zero Vietnamese audio tracks upstream, keeps exactly 1 best
+/// original fallback audio track per group (English > DEFAULT=YES > stereo) so Vietsub
+/// movies never become silent. Drops empty audio groups from `#EXT-X-STREAM-INF` variants
+/// (while keeping at least one variant) and strips empty `SUBTITLES="..."` references.
+pub fn filter_master_playlist_vietnamese_only(master_content: &str) -> String {
+    struct MediaEntry {
+        line_idx: usize,
+        group_id: String,
+        line: String,
+    }
+
+    let raw_lines: Vec<&str> = master_content.lines().collect();
+    let mut audio_entries: Vec<MediaEntry> = Vec::new();
+    let mut sub_entries: Vec<MediaEntry> = Vec::new();
+
+    for (idx, line) in raw_lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with("#EXT-X-MEDIA:") {
+            continue;
+        }
+        let media_type = extract_m3u8_attr(trimmed, "TYPE").unwrap_or_default();
+        let group_id = extract_m3u8_attr(trimmed, "GROUP-ID").unwrap_or_default();
+        if media_type.eq_ignore_ascii_case("AUDIO") {
+            audio_entries.push(MediaEntry {
+                line_idx: idx,
+                group_id,
+                line: trimmed.to_string(),
+            });
+        } else if media_type.eq_ignore_ascii_case("SUBTITLES") {
+            sub_entries.push(MediaEntry {
+                line_idx: idx,
+                group_id,
+                line: trimmed.to_string(),
+            });
+        }
+    }
+
+    let has_any_vi_audio = audio_entries
+        .iter()
+        .any(|e| is_vietnamese_media_line(&e.line));
+    let mut kept_audio: HashMap<usize, (bool, bool)> = HashMap::new();
+    let mut surviving_audio_groups: HashSet<String> = HashSet::new();
+
+    if has_any_vi_audio {
+        let mut group_has_default: HashSet<String> = HashSet::new();
+        for e in &audio_entries {
+            if is_vietnamese_media_line(&e.line) {
+                let is_first = group_has_default.insert(e.group_id.clone());
+                kept_audio.insert(e.line_idx, (is_first, true));
+                surviving_audio_groups.insert(e.group_id.clone());
+            }
+        }
+    } else {
+        let mut best_by_group: HashMap<String, (usize, i32)> = HashMap::new();
+        for e in &audio_entries {
+            let is_en = is_english_media_line(&e.line);
+            let is_stereo = is_stereo_audio_line(&e.line);
+            let is_default = extract_m3u8_attr(&e.line, "DEFAULT")
+                .map(|v| v.eq_ignore_ascii_case("YES"))
+                .unwrap_or(false);
+            let score = if is_en && is_stereo {
+                500
+            } else if is_en {
+                400
+            } else if is_default && is_stereo {
+                300
+            } else if is_default {
+                200
+            } else if is_stereo {
+                100
+            } else {
+                10
+            };
+            match best_by_group.get(&e.group_id) {
+                Some((_, prev_score)) if *prev_score >= score => {}
+                _ => {
+                    best_by_group.insert(e.group_id.clone(), (e.line_idx, score));
+                }
+            }
+        }
+        for (gid, (line_idx, _)) in best_by_group {
+            kept_audio.insert(line_idx, (true, true));
+            surviving_audio_groups.insert(gid);
+        }
+    }
+
+    let mut kept_subs: HashMap<usize, (bool, bool)> = HashMap::new();
+    let mut surviving_sub_groups: HashSet<String> = HashSet::new();
+    let mut sub_group_has_default: HashSet<String> = HashSet::new();
+    for e in &sub_entries {
+        if is_vietnamese_media_line(&e.line) {
+            let is_first = sub_group_has_default.insert(e.group_id.clone());
+            kept_subs.insert(e.line_idx, (is_first, true));
+            surviving_sub_groups.insert(e.group_id.clone());
+        }
+    }
+
+    // Check whether at least one STREAM-INF variant survives audio-group pruning
+    let had_any_audio = !audio_entries.is_empty();
+    let mut has_surviving_variant = false;
+    if had_any_audio {
+        for line in &raw_lines {
+            let trimmed = line.trim();
+            if !trimmed.starts_with("#EXT-X-STREAM-INF:") {
+                continue;
+            }
+            match extract_m3u8_attr(trimmed, "AUDIO") {
+                None => {
+                    has_surviving_variant = true;
+                    break;
+                }
+                Some(gid) if surviving_audio_groups.contains(&gid) => {
+                    has_surviving_variant = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+    } else {
+        has_surviving_variant = true;
+    }
+
+    let mut out_lines: Vec<String> = Vec::with_capacity(raw_lines.len());
+    let mut skip_next_uri = false;
+
+    for (idx, line) in raw_lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if skip_next_uri {
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !trimmed.starts_with('#') {
+                skip_next_uri = false;
+                continue;
+            }
+            skip_next_uri = false;
+        }
+
+        if trimmed.starts_with("#EXT-X-MEDIA:") {
+            let media_type = extract_m3u8_attr(trimmed, "TYPE").unwrap_or_default();
+            if media_type.eq_ignore_ascii_case("AUDIO") {
+                if let Some(&(is_def, is_auto)) = kept_audio.get(&idx) {
+                    out_lines.push(set_media_default_flags(trimmed, is_def, is_auto));
+                }
+                continue;
+            }
+            if media_type.eq_ignore_ascii_case("SUBTITLES") {
+                if let Some(&(is_def, is_auto)) = kept_subs.get(&idx) {
+                    out_lines.push(set_media_default_flags(trimmed, is_def, is_auto));
+                }
+                continue;
+            }
+            out_lines.push((*line).to_string());
+            continue;
+        }
+
+        if trimmed.starts_with("#EXT-X-STREAM-INF:") {
+            let drop_variant = had_any_audio
+                && has_surviving_variant
+                && extract_m3u8_attr(trimmed, "AUDIO")
+                    .map(|gid| !surviving_audio_groups.contains(&gid))
+                    .unwrap_or(false);
+            if drop_variant {
+                skip_next_uri = true;
+                continue;
+            }
+
+            let rewritten = match extract_m3u8_attr(trimmed, "SUBTITLES") {
+                Some(gid) if !surviving_sub_groups.contains(&gid) => {
+                    strip_stream_inf_attr(trimmed, "SUBTITLES")
+                }
+                _ => (*line).to_string(),
+            };
+            out_lines.push(rewritten);
+            continue;
+        }
+
+        out_lines.push((*line).to_string());
+    }
+
+    out_lines.join("\n")
+}
+
 pub fn parse_master_and_extract_subs_for_season_server(
     content: &str,
     master_url: &Url,
     season: Option<i32>,
     server: Option<usize>,
 ) -> (String, Vec<(String, String)>) {
+    let filtered_content = filter_master_playlist_vietnamese_only(content);
     let mut lines = Vec::new();
     let mut sub_playlists = Vec::new();
     let mut is_stream_inf = false;
 
-    for line in content.lines() {
+    for line in filtered_content.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             lines.push(line.to_string());
@@ -3206,5 +3582,108 @@ relative_789.vtt
         assert!(names.contains("a31.m3u8"));
         assert!(names.contains("s52.m3u8"));
         assert!(names.contains("s40.m3u8"));
+    }
+
+    #[test]
+    fn test_filter_master_keeps_only_vietnamese_audio_and_subs_and_drops_empty_ec3_group() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English (Stereo)",LANGUAGE="eng",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a1.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Lac-Phi - FILM4K.PL",LANGUAGE="vie",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="s66.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-ec3",NAME="English (6ch EAC3)",LANGUAGE="eng",CHANNELS="6",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=NO,URI="s0.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Vietnamese",LANGUAGE="vie",DEFAULT=NO,AUTOSELECT=NO,URI="s10.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Latvian",LANGUAGE="lav",DEFAULT=NO,AUTOSELECT=NO,URI="s62.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=7056198,RESOLUTION=3840x1746,CODECS="hev1.2.4.L150.B0,mp4a.40.2",AUDIO="aud",SUBTITLES="sub"
+v.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=7056198,RESOLUTION=3840x1746,CODECS="hev1.2.4.L150.B0,ec-3",AUDIO="aud-ec3",SUBTITLES="sub"
+v.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2977054,RESOLUTION=1920x874,CODECS="hev1.2.4.L120.B0,mp4a.40.2",AUDIO="aud",SUBTITLES="sub"
+v874.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2977054,RESOLUTION=1920x874,CODECS="hev1.2.4.L120.B0,ec-3",AUDIO="aud-ec3",SUBTITLES="sub"
+v874.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert!(filtered.contains("NAME=\"Lac-Phi - FILM4K.PL\""));
+        assert!(filtered.contains("DEFAULT=YES,AUTOSELECT=YES,URI=\"s66.m3u8\""));
+        assert!(!filtered.contains("aud-ec3"));
+        assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 1);
+        assert!(filtered.contains("NAME=\"Vietnamese\""));
+        assert!(!filtered.contains("Latvian"));
+        assert_eq!(filtered.matches("#EXT-X-STREAM-INF:").count(), 2);
+        assert!(filtered.contains("v.m3u8"));
+        assert!(filtered.contains("v874.m3u8"));
+        // Idempotency
+        assert_eq!(filter_master_playlist_vietnamese_only(&filtered), filtered);
+    }
+
+    #[test]
+    fn test_filter_master_keeps_both_groups_when_vi_exists_in_both() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English (Stereo)",LANGUAGE="eng",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a1.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Vietnamese (Stereo)",LANGUAGE="vie",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a3.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-ec3",NAME="English (6ch EAC3)",LANGUAGE="eng",CHANNELS="6",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-ec3",NAME="Vietnamese (6ch EAC3)",LANGUAGE="vie",CHANNELS="6",DEFAULT=NO,AUTOSELECT=NO,URI="a2.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=NO,URI="s0.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Vietnamese",LANGUAGE="vie",DEFAULT=NO,AUTOSELECT=NO,URI="s1.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=7913978,RESOLUTION=1920x1080,AUDIO="aud",SUBTITLES="sub"
+v.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=7913978,RESOLUTION=1920x1080,AUDIO="aud-ec3",SUBTITLES="sub"
+v.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 2);
+        assert!(filtered.contains("a3.m3u8"));
+        assert!(filtered.contains("a2.m3u8"));
+        assert!(!filtered.contains("a1.m3u8"));
+        assert!(!filtered.contains("a0.m3u8"));
+        assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 1);
+        assert!(filtered.contains("s1.m3u8"));
+        assert_eq!(filtered.matches("#EXT-X-STREAM-INF:").count(), 2);
+    }
+
+    #[test]
+    fn test_filter_master_preserves_single_fallback_audio_when_no_vi_audio() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Spanish",LANGUAGE="spa",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Czech",LANGUAGE="cze",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a3.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English (Stereo)",LANGUAGE="eng",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a51.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Spanish",LANGUAGE="spa",DEFAULT=NO,AUTOSELECT=NO,URI="s0.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Vietnamese",LANGUAGE="vie",DEFAULT=NO,AUTOSELECT=NO,URI="s25.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=2978465,RESOLUTION=1920x874,AUDIO="aud",SUBTITLES="sub"
+v874.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert!(filtered.contains("a51.m3u8"));
+        assert!(filtered.contains("DEFAULT=YES,AUTOSELECT=YES,URI=\"a51.m3u8\""));
+        assert!(!filtered.contains("a0.m3u8"));
+        assert!(!filtered.contains("a3.m3u8"));
+        assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 1);
+        assert!(filtered.contains("s25.m3u8"));
+        assert!(filtered.contains("SUBTITLES=\"sub\""));
+    }
+
+    #[test]
+    fn test_filter_master_preserves_non_english_default_audio_and_strips_empty_sub_group() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Korean",LANGUAGE="kor",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Japanese",LANGUAGE="jpn",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a1.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=NO,URI="s0.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,AUDIO="aud",SUBTITLES="sub"
+v.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert!(filtered.contains("a0.m3u8"));
+        assert!(!filtered.contains("a1.m3u8"));
+        assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 0);
+        assert!(!filtered.contains("SUBTITLES="));
+        assert!(filtered.contains("AUDIO=\"aud\""));
+        assert!(filtered.contains("v.m3u8"));
     }
 }

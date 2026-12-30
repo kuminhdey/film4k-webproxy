@@ -73,6 +73,8 @@ import {
   sortTracksForDisplay,
   getTrackLanguageBadge,
   findPreferredAudioGroupLevelIndex,
+  filterAudioTracksForVietnameseOnly,
+  filterSubtitleTracksForVietnameseOnly,
 } from '../utils/mediaTracks';
 import { getQualityDisplayInfo, sortQualitiesDescending } from '../utils/quality';
 import { parseEpisodeNumber } from '../utils/episode';
@@ -2351,11 +2353,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               isSupported,
             };
           });
-          setAudioTracks(sortTracksForDisplay(parsedAudios));
+          const visibleAudios = filterAudioTracksForVietnameseOnly(
+            sortTracksForDisplay(parsedAudios)
+          );
+          setAudioTracks(visibleAudios);
 
-          if (parsedAudios.length > 0) {
+          if (visibleAudios.length > 0) {
             const savedAudio = localStorage.getItem('bofilm_player_audio');
-            const chosenId = selectBestAudioTrack(rawAudios, savedAudio);
+            const chosenId = selectBestAudioTrack(visibleAudios, savedAudio);
             hls.audioTrack = chosenId;
             setCurrentAudioTrack(chosenId);
           } else {
@@ -2372,28 +2377,31 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             lang: tr.lang,
             default: tr.default,
           }));
-          setHlsSubtitleTracks(sortTracksForDisplay(parsedSubs));
+          const visibleSubs = filterSubtitleTracksForVietnameseOnly(
+            sortTracksForDisplay(parsedSubs)
+          );
+          setHlsSubtitleTracks(visibleSubs);
 
-          if (parsedSubs.length > 0) {
+          if (visibleSubs.length > 0) {
             const savedSub = localStorage.getItem('bofilm_player_subtitle');
             if (savedSub === 'off') {
               hls.subtitleTrack = -1;
               setCurrentSubtitleTrack(-1);
             } else if (savedSub) {
-              const match = parsedSubs.find(
+              const match = visibleSubs.find(
                 (s) => s.name === savedSub || String(s.id) === savedSub
               );
               const subId = match
                 ? match.id
-                : parsedSubs.find((s) => isVietnameseTrack(s.name, s.lang))?.id ??
-                  parsedSubs[0].id;
+                : visibleSubs.find((s) => isVietnameseTrack(s.name, s.lang))?.id ??
+                  visibleSubs[0].id;
               hls.subtitleTrack = subId;
               setCurrentSubtitleTrack(subId);
             } else {
-              const viSub = parsedSubs.find((s) =>
+              const viSub = visibleSubs.find((s) =>
                 isVietnameseTrack(s.name, s.lang)
               );
-              const subId = viSub ? viSub.id : parsedSubs[0].id;
+              const subId = viSub ? viSub.id : visibleSubs[0].id;
               hls.subtitleTrack = subId;
               setCurrentSubtitleTrack(subId);
             }
@@ -2435,7 +2443,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 isSupported,
               };
             });
-            setAudioTracks(sortTracksForDisplay(parsedAudios));
+            const visibleAudios = filterAudioTracksForVietnameseOnly(
+              sortTracksForDisplay(parsedAudios)
+            );
+            setAudioTracks(visibleAudios);
 
             const currentTrackObj = tracks[hls.audioTrack];
             const isCurrentSupported = currentTrackObj
@@ -2448,7 +2459,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
             if (!isCurrentSupported || hls.audioTrack < 0) {
               const bestId = selectBestAudioTrack(
-                tracks,
+                visibleAudios.length > 0 ? visibleAudios : tracks,
                 localStorage.getItem('bofilm_player_audio')
               );
               hls.audioTrack = bestId;
@@ -2475,7 +2486,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 default: tr.default,
               })
             );
-            setHlsSubtitleTracks(sortTracksForDisplay(parsedSubs));
+            setHlsSubtitleTracks(
+              filterSubtitleTracksForVietnameseOnly(
+                sortTracksForDisplay(parsedSubs)
+              )
+            );
           }
         });
 
@@ -4475,7 +4490,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           {/* TAB 2: Subtitles & Audio Tracks */}
                           {activeSettingsTab === 'sub_audio' && (
                             <div className="p-3 space-y-3">
-                              {audioTracks.length > 1 && (
+                              {audioTracks.length > 0 && (
                                 <div className="pb-2 border-b border-white/10">
                                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9ab395] mb-1.5">
                                     <Headphones className="w-3.5 h-3.5 text-lime-400" />
@@ -4576,6 +4591,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                                         </button>
                                       ))}
                                     </div>
+                                  )}
+
+                                  {hlsSubtitleTracks.length === 0 && !subtitle && (
+                                    <p className="px-2.5 py-1 text-[11px] text-[#9ab395]">
+                                      Chưa có phụ đề tiếng Việt cho nguồn này
+                                    </p>
                                   )}
 
                                   <button

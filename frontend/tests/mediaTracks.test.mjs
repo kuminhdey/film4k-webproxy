@@ -28,6 +28,8 @@ const {
   sortTracksForDisplay,
   getTrackLanguageBadge,
   findPreferredAudioGroupLevelIndex,
+  filterAudioTracksForVietnameseOnly,
+  filterSubtitleTracksForVietnameseOnly,
 } = loadMediaTracks();
 
 test('isVietnameseTrack detects Vietnamese labels and rejects false-positive substrings', () => {
@@ -139,4 +141,45 @@ test('findPreferredAudioGroupLevelIndex switches from aud-ec3 to aud when Vietna
     findPreferredAudioGroupLevelIndex(levels, allAudioTracks, allAudioTracks),
     -1
   );
+});
+
+test('filterAudioTracksForVietnameseOnly keeps only VI when dubbed, else 1 best fallback', () => {
+  const dubbedTracks = [
+    { id: 0, name: 'English (Stereo)', lang: 'eng', isSupported: true, channels: '2' },
+    { id: 1, name: 'Lac-Phi - FILM4K.PL', lang: 'vie', isSupported: true, channels: '2' },
+    { id: 2, name: 'Spanish', lang: 'spa', isSupported: true, channels: '2' },
+  ];
+  assert.deepEqual(
+    filterAudioTracksForVietnameseOnly(dubbedTracks).map((t) => t.id),
+    [1]
+  );
+
+  const subOnlyTracks = [
+    { id: 0, name: 'Spanish', lang: 'spa', default: true, isSupported: true, channels: '2' },
+    { id: 1, name: 'Czech', lang: 'cze', isSupported: true, channels: '2' },
+    { id: 2, name: 'English (Stereo)', lang: 'eng', isSupported: true, channels: '2' },
+  ];
+  assert.deepEqual(
+    filterAudioTracksForVietnameseOnly(subOnlyTracks).map((t) => t.id),
+    [2]
+  );
+});
+
+test('filterSubtitleTracksForVietnameseOnly returns only Vietnamese subtitles or empty', () => {
+  const subs = [
+    { id: 0, name: 'Spanish', lang: 'spa' },
+    { id: 1, name: 'Vietnamese', lang: 'vie' },
+    { id: 2, name: 'Latvian', lang: 'lav' },
+    { id: 3, name: 'SDT', lang: 'vie' },
+  ];
+  assert.deepEqual(
+    filterSubtitleTracksForVietnameseOnly(subs).map((t) => t.id),
+    [1, 3]
+  );
+
+  const foreignOnlySubs = [
+    { id: 0, name: 'English', lang: 'eng' },
+    { id: 1, name: 'Polish', lang: 'pol' },
+  ];
+  assert.deepEqual(filterSubtitleTracksForVietnameseOnly(foreignOnlySubs), []);
 });

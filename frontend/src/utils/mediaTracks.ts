@@ -226,3 +226,36 @@ export const findPreferredAudioGroupLevelIndex = (
 
   return candidates[0].index;
 };
+
+export const filterAudioTracksForVietnameseOnly = <
+  T extends RawMediaTrack & {
+    id: number;
+    name: string;
+    lang?: string;
+    isSupported?: boolean;
+  }
+>(
+  tracks: T[]
+): T[] => {
+  if (!tracks || tracks.length === 0) return [];
+  const supportedVi = tracks.filter(
+    (t) => t.isSupported !== false && isVietnameseTrack(t.name, t.lang)
+  );
+  if (supportedVi.length > 0) return supportedVi;
+
+  const anyVi = tracks.filter((t) => isVietnameseTrack(t.name, t.lang));
+  if (anyVi.length > 0) return anyVi;
+
+  const bestId = selectBestAudioTrack(tracks, null);
+  const best = tracks.find((t) => t.id === bestId);
+  return best ? [best] : [tracks[0]];
+};
+
+export const filterSubtitleTracksForVietnameseOnly = <
+  T extends { id: number; name: string; lang?: string }
+>(
+  tracks: T[]
+): T[] => {
+  if (!tracks || tracks.length === 0) return [];
+  return tracks.filter((t) => isVietnameseTrack(t.name, t.lang));
+};
