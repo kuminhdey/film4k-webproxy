@@ -32,7 +32,8 @@ static EXPIRES_REGEX: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid expires regex")
 });
 
-const MAX_CHILD_PLAYLISTS: usize = 32;
+const MAX_EAGER_CHILD_PLAYLISTS: usize = 16;
+const MAX_STORED_CHILD_PLAYLISTS: usize = 256;
 const SUB_PLAYLIST_CONCURRENCY: usize = 6;
 const REFRESH_COOLDOWN_SECS: u64 = 60;
 const MAX_REFRESH_COOLDOWN_KEYS: usize = 2048;
@@ -980,6 +981,61 @@ impl PlaylistCache {
             .map(|(content, _)| content)
     }
 
+    async fn try_lazy_fetch_child_from_metadata(
+        &self,
+        slug: &str,
+        ep: Option<i32>,
+        season: Option<i32>,
+        server: Option<usize>,
+        file: &str,
+    ) -> Result<String, (StatusCode, String)> {
+        if !is_safe_filename(file) || file == ".metadata.json" || file == "master.m3u8" {
+            return Err((StatusCode::BAD_REQUEST, "Invalid playlist filename".to_string()));
+        }
+
+        let slug_dir = self.cache_slug_dir_with_season_server(slug, ep, season, server);
+        let meta_path = slug_dir.join(".metadata.json");
+        let meta_str = tokio::fs::read_to_string(&meta_path)
+            .await
+            .map_err(|_| (StatusCode::NOT_FOUND, "Playlist metadata not found".to_string()))?;
+        let meta: serde_json::Value = serde_json::from_str(&meta_str)
+            .map_err(|_| (StatusCode::NOT_FOUND, "Playlist metadata unreadable".to_string()))?;
+
+        let sub_url = meta
+            .get("sub_urls")
+            .and_then(|m| m.get(file))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                let source_url = meta.get("source_url").and_then(|v| v.as_str())?;
+                let parsed_master = Url::parse(source_url).ok()?;
+                Some(resolve_relative_url(&parsed_master, file))
+            })
+            .ok_or_else(|| (StatusCode::NOT_FOUND, "Child playlist URL not found".to_string()))?;
+
+        let (sub_exp, processed) =
+            fetch_and_cache_single_child_playlist(&slug_dir, file, &sub_url, season, server).await?;
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let meta_exp = meta
+            .get("expires_at")
+            .and_then(|v| v.as_u64())
+            .unwrap_or_else(|| now.saturating_add(MAX_CACHE_AGE_SECS));
+        let bounded_exp = sub_exp
+            .unwrap_or(meta_exp)
+            .min(meta_exp)
+            .min(now.saturating_add(MAX_CACHE_AGE_SECS));
+        self.set_memory_with_expiry(
+            memory_cache_key(slug, ep, season, server, file),
+            processed.clone(),
+            bounded_exp,
+        );
+        Ok(processed)
+    }
+
     async fn get_file_for_season_episode_server_with_source(
         &self,
         slug: &str,
@@ -1020,6 +1076,14 @@ impl PlaylistCache {
                 .await;
         }
 
+        // Lazy on-demand fetch for non-eager multilingual audio/subtitle tracks stored in metadata
+        if let Ok(processed) = self
+            .try_lazy_fetch_child_from_metadata(slug, ep, season, server, file)
+            .await
+        {
+            return Ok((processed, "origin_lazy"));
+        }
+
         info!(
             "Sub-playlist file '{}' not found on disk for slug '{}' (ep: {:?}, season: {:?}, server: {:?}). Attempting self-healing crawl...",
             file, slug, ep, season, server
@@ -1035,6 +1099,13 @@ impl PlaylistCache {
         if let Ok(content) = tokio::fs::read_to_string(&file_path).await {
             self.set_memory(file_mem_key, content.clone());
             return Ok((content, "origin_crawl"));
+        }
+
+        if let Ok(processed) = self
+            .try_lazy_fetch_child_from_metadata(slug, ep, season, server, file)
+            .await
+        {
+            return Ok((processed, "origin_lazy"));
         }
 
         Err((
@@ -1531,11 +1602,14 @@ impl PlaylistCache {
             expires_at = Some(expires_at.map_or(final_expiry, |expiry| expiry.min(final_expiry)));
         }
 
-        // Download child playlists with filename validation and bounded concurrency
-        let sub_sem = Arc::new(tokio::sync::Semaphore::new(SUB_PLAYLIST_CONCURRENCY));
-        let mut join_set = tokio::task::JoinSet::new();
-        for (filename, sub_url) in sub_playlists.into_iter().take(MAX_CHILD_PLAYLISTS) {
-            if !is_safe_filename(&filename)
+        // Validate child playlists and store full URL map in metadata so zero tracks are ever lost
+        let validated_subs: Vec<(String, String)> = sub_playlists
+            .into_iter()
+            .take(MAX_STORED_CHILD_PLAYLISTS)
+            .collect();
+        let mut sub_urls_map = serde_json::Map::new();
+        for (filename, sub_url) in &validated_subs {
+            if !is_safe_filename(filename)
                 || filename == ".metadata.json"
                 || filename == "master.m3u8"
             {
@@ -1548,60 +1622,69 @@ impl PlaylistCache {
                     "Upstream master playlist contained invalid child filename".to_string(),
                 ));
             }
-            let file_dest = slug_dir.join(&filename);
+            sub_urls_map.insert(
+                filename.clone(),
+                serde_json::Value::String(sub_url.clone()),
+            );
+        }
+
+        let video_files = extract_video_variant_filenames(&rewritten_master);
+        let eager_playlists = select_priority_child_playlists(
+            &rewritten_master,
+            &validated_subs,
+            MAX_EAGER_CHILD_PLAYLISTS,
+        );
+
+        // Download prioritized child playlists (all video variants + default/vi/en audio & subs)
+        // with bounded concurrency; remaining multilingual tracks are lazy-fetched on demand.
+        let sub_sem = Arc::new(tokio::sync::Semaphore::new(SUB_PLAYLIST_CONCURRENCY));
+        let mut join_set = tokio::task::JoinSet::new();
+        for (filename, sub_url) in eager_playlists {
+            let dir_clone = slug_dir.clone();
             let sem = sub_sem.clone();
             let fname_clone = filename.clone();
             join_set.spawn(async move {
                 let _permit = sem.acquire_owned().await.ok()?;
-                let parsed_sub = is_valid_remote_url(&sub_url).ok()?;
-                let (resp, final_sub_url) = fetch_stream_with_referer(
-                    &parsed_sub,
-                    None,
-                    3,
-                    Some("https://fiml4k.fun/"),
+                let (sub_exp, processed) = fetch_and_cache_single_child_playlist(
+                    &dir_clone,
+                    &fname_clone,
+                    &sub_url,
+                    season,
+                    server,
                 )
                 .await
                 .ok()?;
-                if !resp.status().is_success() {
-                    return None;
-                }
-                let sub_body =
-                    String::from_utf8(read_body_with_cap(resp, MAX_PLAYLIST_BYTES).await.ok()?)
-                        .ok()?;
-                if !sub_body.trim().starts_with("#EXTM3U") {
-                    return None;
-                }
-                let sub_exp = extract_expiration_timestamp(&sub_body, &sub_url);
-                let sub_exp = match extract_expiration_timestamp("", final_sub_url.as_str()) {
-                    Some(final_expiry) => {
-                        Some(sub_exp.map_or(final_expiry, |expiry| expiry.min(final_expiry)))
-                    }
-                    None => sub_exp,
-                };
-                let processed =
-                    process_sub_playlist_for_season_server(&sub_body, &final_sub_url, season, server);
-                tokio::fs::write(&file_dest, &processed).await.ok()?;
                 Some((sub_exp, fname_clone, processed))
             });
         }
 
-        let mut all_subs_ok = true;
         let mut fetched_subs: Vec<(String, String)> = Vec::new();
+        let mut fetched_video_count = 0usize;
         while let Some(res) = join_set.join_next().await {
             match res {
-                Ok(Some((Some(exp), fname, processed))) => {
-                    if expires_at.is_none() || expires_at > Some(exp) {
-                        expires_at = Some(exp);
+                Ok(Some((exp_opt, fname, processed))) => {
+                    if let Some(exp) = exp_opt {
+                        if expires_at.is_none() || expires_at > Some(exp) {
+                            expires_at = Some(exp);
+                        }
+                    }
+                    if video_files.contains(&fname) {
+                        fetched_video_count += 1;
                     }
                     fetched_subs.push((fname, processed));
                 }
-                Ok(Some((None, fname, processed))) => {
-                    fetched_subs.push((fname, processed));
+                _ => {
+                    warn!("Optional eager child playlist fetch failed for slug '{}'", slug);
                 }
-                _ => all_subs_ok = false,
             }
         }
-        if !all_subs_ok {
+        if !video_files.is_empty() && fetched_video_count == 0 {
+            return Err((
+                StatusCode::BAD_GATEWAY,
+                "Failed to fetch any video variant playlist".to_string(),
+            ));
+        }
+        if video_files.is_empty() && !validated_subs.is_empty() && fetched_subs.is_empty() {
             return Err((
                 StatusCode::BAD_GATEWAY,
                 "Failed to fetch or store child playlist".to_string(),
@@ -1615,7 +1698,8 @@ impl PlaylistCache {
         let meta_json = serde_json::json!({
             "cached_at": now,
             "expires_at": expires_at,
-            "source_url": master_hls_url
+            "source_url": master_hls_url,
+            "sub_urls": sub_urls_map
         });
         let _ = tokio::fs::write(slug_dir.join(".metadata.json"), meta_json.to_string()).await;
 
@@ -1859,6 +1943,224 @@ pub fn parse_master_and_extract_subs_for_season_server(
     }
 
     (lines.join("\n"), deduped)
+}
+
+async fn fetch_and_cache_single_child_playlist(
+    slug_dir: &Path,
+    filename: &str,
+    sub_url: &str,
+    season: Option<i32>,
+    server: Option<usize>,
+) -> Result<(Option<u64>, String), (StatusCode, String)> {
+    if !is_safe_filename(filename) || filename == ".metadata.json" || filename == "master.m3u8" {
+        return Err((StatusCode::BAD_REQUEST, "Invalid child playlist filename".to_string()));
+    }
+    let parsed_sub = is_valid_remote_url(sub_url)
+        .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+    let (resp, final_sub_url) =
+        fetch_stream_with_referer(&parsed_sub, None, 3, Some("https://fiml4k.fun/"))
+            .await
+            .map_err(|(code, msg)| (code, msg.to_string()))?;
+    if !resp.status().is_success() {
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            "Upstream child playlist request failed".to_string(),
+        ));
+    }
+    let sub_body = read_body_with_cap(resp, MAX_PLAYLIST_BYTES)
+        .await
+        .map_err(|(code, msg)| (code, msg.to_string()))
+        .and_then(|bytes| {
+            String::from_utf8(bytes)
+                .map_err(|_| (StatusCode::BAD_GATEWAY, "Invalid UTF-8 child playlist".to_string()))
+        })?;
+    if !sub_body.trim().starts_with("#EXTM3U") {
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            "Upstream child response is not a valid M3U8 playlist".to_string(),
+        ));
+    }
+    let sub_exp = extract_expiration_timestamp(&sub_body, sub_url);
+    let sub_exp = match extract_expiration_timestamp("", final_sub_url.as_str()) {
+        Some(final_expiry) => Some(sub_exp.map_or(final_expiry, |expiry| expiry.min(final_expiry))),
+        None => sub_exp,
+    };
+    let processed =
+        process_sub_playlist_for_season_server(&sub_body, &final_sub_url, season, server);
+    tokio::fs::create_dir_all(slug_dir).await.map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to create playlist directory".to_string(),
+        )
+    })?;
+    tokio::fs::write(slug_dir.join(filename), &processed)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to write child playlist".to_string(),
+            )
+        })?;
+    Ok((sub_exp, processed))
+}
+
+fn extract_video_variant_filenames(master_content: &str) -> HashSet<String> {
+    let mut videos = HashSet::new();
+    let mut is_stream_inf = false;
+    for line in master_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("#EXT-X-STREAM-INF:") {
+            is_stream_inf = true;
+            continue;
+        }
+        if is_stream_inf && !trimmed.starts_with('#') {
+            is_stream_inf = false;
+            let fname = extract_filename(trimmed);
+            if is_safe_filename(&fname) && fname.ends_with(".m3u8") {
+                videos.insert(fname);
+            }
+        }
+    }
+    videos
+}
+
+fn is_vi_or_en_media_line(line: &str) -> (bool, bool) {
+    let lower = line.to_ascii_lowercase();
+    let is_vi = lower.contains("language=\"vie\"")
+        || lower.contains("language=\"vi\"")
+        || lower.contains("vietnamese")
+        || lower.contains("tiếng việt")
+        || lower.contains("vietsub")
+        || lower.contains("lồng tiếng");
+    let is_en = lower.contains("language=\"eng\"")
+        || lower.contains("language=\"en\"")
+        || lower.contains("english");
+    (is_vi, is_en)
+}
+
+pub fn select_priority_child_playlists(
+    master_content: &str,
+    sub_playlists: &[(String, String)],
+    max_eager: usize,
+) -> Vec<(String, String)> {
+    let video_files = extract_video_variant_filenames(master_content);
+    let mut audio_default = HashSet::new();
+    let mut audio_vi = HashSet::new();
+    let mut audio_en = HashSet::new();
+    let mut sub_vi = HashSet::new();
+    let mut sub_en = HashSet::new();
+
+    for line in master_content.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with("#EXT-X-MEDIA:") || !trimmed.contains("URI=\"") {
+            continue;
+        }
+        let Some(caps) = URI_REGEX.captures(trimmed) else {
+            continue;
+        };
+        let fname = extract_filename(&caps[1]);
+        if !is_safe_filename(&fname) || !fname.ends_with(".m3u8") {
+            continue;
+        }
+        let (is_vi, is_en) = is_vi_or_en_media_line(trimmed);
+        if trimmed.contains("TYPE=AUDIO") {
+            if trimmed.contains("DEFAULT=YES") {
+                audio_default.insert(fname.clone());
+            }
+            if is_vi {
+                audio_vi.insert(fname.clone());
+            }
+            if is_en {
+                audio_en.insert(fname);
+            }
+        } else if trimmed.contains("TYPE=SUBTITLES") {
+            if trimmed.contains("DEFAULT=YES") || is_vi {
+                sub_vi.insert(fname.clone());
+            }
+            if is_en {
+                sub_en.insert(fname);
+            }
+        }
+    }
+
+    let url_map: HashMap<&str, &str> = sub_playlists
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+
+    let mut chosen = Vec::new();
+    let mut seen = HashSet::new();
+    fn try_push(
+        chosen: &mut Vec<(String, String)>,
+        seen: &mut HashSet<String>,
+        url_map: &HashMap<&str, &str>,
+        name: &str,
+        cap: Option<usize>,
+    ) -> bool {
+        if let Some(c) = cap {
+            if chosen.len() >= c {
+                return false;
+            }
+        }
+        if let Some(url) = url_map.get(name) {
+            if seen.insert(name.to_string()) {
+                chosen.push((name.to_string(), (*url).to_string()));
+                return true;
+            }
+        }
+        false
+    }
+
+    // Tier 1: ALL video variants (never truncated regardless of max_eager)
+    for (name, _) in sub_playlists {
+        if video_files.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, None);
+        }
+    }
+
+    // Tier 2: up to 6 priority audio tracks (default, then vi, then en)
+    let audio_cap = Some(chosen.len().saturating_add(6).min(max_eager));
+    for (name, _) in sub_playlists {
+        if audio_default.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, audio_cap);
+        }
+    }
+    for (name, _) in sub_playlists {
+        if audio_vi.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, audio_cap);
+        }
+    }
+    for (name, _) in sub_playlists {
+        if audio_en.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, audio_cap);
+        }
+    }
+
+    // Tier 3: up to 4 priority subtitle tracks (vi/default, then en)
+    let sub_cap = Some(chosen.len().saturating_add(4).min(max_eager));
+    for (name, _) in sub_playlists {
+        if sub_vi.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, sub_cap);
+        }
+    }
+    for (name, _) in sub_playlists {
+        if sub_en.contains(name) {
+            try_push(&mut chosen, &mut seen, &url_map, name, sub_cap);
+        }
+    }
+
+    // Tier 4: backfill any remaining slots up to max_eager
+    for (name, _) in sub_playlists {
+        if chosen.len() >= max_eager {
+            break;
+        }
+        try_push(&mut chosen, &mut seen, &url_map, name, Some(max_eager));
+    }
+
+    chosen
 }
 
 /// Extract primary video variant (`v*.m3u8`), default audio track (`a*.m3u8`),
@@ -2842,5 +3144,67 @@ relative_789.vtt
         assert!(cache.get_file(slug, "v0.m3u8", None).await.is_err());
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
+
+    #[test]
+    fn test_select_priority_child_playlists_keeps_all_videos_when_over_100_audio_sub_tracks() {
+        let mut master = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
+        let mut all_subs = Vec::new();
+
+        for i in 0..48 {
+            let (name, lang, default) = match i {
+                0 => ("Spanish", "spa", "YES"),
+                15 => ("Vietnamese", "vie", "NO"),
+                31 => ("English", "eng", "NO"),
+                _ => ("Other", "und", "NO"),
+            };
+            let fname = format!("a{}.m3u8", i);
+            master.push_str(&format!(
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"{}\",LANGUAGE=\"{}\",DEFAULT={},URI=\"{}\"\n",
+                name, lang, default, fname
+            ));
+            all_subs.push((
+                fname.clone(),
+                format!("https://fiml4k.fun/api/hls/TOK/{}", fname),
+            ));
+        }
+
+        for i in 0..66 {
+            let (name, lang) = match i {
+                40 => ("English", "eng"),
+                52 => ("Vietnamese", "vie"),
+                _ => ("OtherSub", "und"),
+            };
+            let fname = format!("s{}.m3u8", i);
+            master.push_str(&format!(
+                "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"sub\",NAME=\"{}\",LANGUAGE=\"{}\",DEFAULT=NO,URI=\"{}\"\n",
+                name, lang, fname
+            ));
+            all_subs.push((
+                fname.clone(),
+                format!("https://fiml4k.fun/api/hls/TOK/{}", fname),
+            ));
+        }
+
+        for v in ["v.m3u8", "v874.m3u8", "v1744.m3u8"] {
+            master.push_str(&format!(
+                "#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x874,AUDIO=\"aud\",SUBTITLES=\"sub\"\n{}\n",
+                v
+            ));
+            all_subs.push((v.to_string(), format!("https://fiml4k.fun/api/hls/TOK/{}", v)));
+        }
+
+        let selected = select_priority_child_playlists(&master, &all_subs, 16);
+        let names: HashSet<&str> = selected.iter().map(|(n, _)| n.as_str()).collect();
+
+        assert_eq!(selected.len(), 16);
+        assert!(names.contains("v.m3u8"));
+        assert!(names.contains("v874.m3u8"));
+        assert!(names.contains("v1744.m3u8"));
+        assert!(names.contains("a0.m3u8"));
+        assert!(names.contains("a15.m3u8"));
+        assert!(names.contains("a31.m3u8"));
+        assert!(names.contains("s52.m3u8"));
+        assert!(names.contains("s40.m3u8"));
     }
 }
