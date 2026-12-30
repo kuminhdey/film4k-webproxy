@@ -55,42 +55,48 @@ test('isEnglishTrack detects English language codes and names', () => {
   assert.equal(isEnglishTrack('Spanish', 'spa'), false);
 });
 
-test('selectBestAudioTrack picks English over Spanish DEFAULT=YES on Harry Potter Ep 1 fixture', () => {
-  const ep1Tracks = Array.from({ length: 40 }, (_, i) => ({
-    id: i,
-    name: i === 0 ? 'Spanish' : `Track ${i}`,
-    lang: i === 0 ? 'spa' : 'cze',
-    default: i === 0,
-    channels: '2',
-  }));
-  ep1Tracks[34] = {
-    id: 34,
-    name: 'English (United States) (Stereo) (ENG)',
-    lang: 'eng',
-    default: false,
-    channels: '2',
-  };
+test('selectBestAudioTrack respects backend DEFAULT=YES original track over foreign dubs', () => {
+  const ep1FilteredTracks = [
+    { id: 0, name: 'English (United States) (Stereo) (ENG)', lang: 'eng', default: true, channels: '2' },
+    { id: 1, name: 'Spanish', lang: 'spa', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(ep1FilteredTracks, null), 0);
 
-  assert.equal(selectBestAudioTrack(ep1Tracks, null), 34);
+  // When a non-English track is marked DEFAULT=YES by the country-aware backend, keep it selected
+  const krDefaultTracks = [
+    { id: 0, name: '한국어', lang: 'kor', default: true, channels: '2' },
+    { id: 1, name: 'English', lang: 'eng', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(krDefaultTracks, null), 0);
+
+  // When no track has DEFAULT=YES, prefer English stereo over other non-original tracks
+  const noDefaultTracks = [
+    { id: 0, name: 'Spanish', lang: 'spa', default: false, channels: '2' },
+    { id: 34, name: 'English (United States) (Stereo) (ENG)', lang: 'eng', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(noDefaultTracks, null), 34);
 });
 
-test('selectBestAudioTrack picks Vietnamese Lac-Phi - FILM4K.PL on Harry Potter Ep 2 fixture', () => {
-  const ep2Tracks = Array.from({ length: 62 }, (_, i) => ({
-    id: i,
-    name: i === 0 ? 'Spanish' : `Track ${i}`,
-    lang: i === 0 ? 'spa' : 'eng',
-    default: i === 0,
-    channels: '2',
-  }));
-  ep2Tracks[61] = {
-    id: 61,
-    name: 'Lac-Phi - FILM4K.PL',
-    lang: 'vie',
-    default: false,
-    channels: '2',
-  };
+test('selectBestAudioTrack picks original audio by default across English, Korean, and Japanese', () => {
+  const ep2Tracks = [
+    { id: 0, name: 'English (United States) (Stereo) (ENG)', lang: 'eng', default: false, channels: '2' },
+    { id: 61, name: 'Lac-Phi - FILM4K.PL', lang: 'vie', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(ep2Tracks, null), 0);
+  assert.equal(selectBestAudioTrack(ep2Tracks, 'Lac-Phi - FILM4K.PL'), 61);
 
-  assert.equal(selectBestAudioTrack(ep2Tracks, null), 61);
+  const krTracks = [
+    { id: 0, name: '한국어', lang: 'kor', default: true, channels: '2' },
+    { id: 1, name: 'English', lang: 'eng', default: false, channels: '2' },
+    { id: 2, name: 'Vietnamese', lang: 'vie', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(krTracks, null), 0);
+
+  const jpTracks = [
+    { id: 0, name: 'Tiếng Anh (Stereo)', lang: 'eng', default: true, channels: '2' },
+    { id: 1, name: 'Tiếng Nhật [Gốc] (Stereo)', lang: 'jpn', default: false, channels: '2' },
+  ];
+  assert.equal(selectBestAudioTrack(jpTracks, null), 1);
 });
 
 test('sortTracksForDisplay pins Vietnamese first and English second while preserving IDs', () => {
@@ -143,7 +149,7 @@ test('findPreferredAudioGroupLevelIndex switches from aud-ec3 to aud when Vietna
   );
 });
 
-test('filterAudioTracksForVietnameseOnly keeps VI plus 1 original audio when dubbed', () => {
+test('filterAudioTracksForVietnameseOnly puts original audio first and Vietnamese dub second', () => {
   const dubbedTracks = [
     { id: 0, name: 'English (Stereo)', lang: 'eng', isSupported: true, channels: '2' },
     { id: 1, name: 'Lac-Phi - FILM4K.PL', lang: 'vie', isSupported: true, channels: '2' },
@@ -151,7 +157,7 @@ test('filterAudioTracksForVietnameseOnly keeps VI plus 1 original audio when dub
   ];
   assert.deepEqual(
     filterAudioTracksForVietnameseOnly(dubbedTracks).map((t) => t.id),
-    [1, 0]
+    [0, 1]
   );
 
   const vietnameseOriginalTracks = [
@@ -164,13 +170,22 @@ test('filterAudioTracksForVietnameseOnly keeps VI plus 1 original audio when dub
   );
 
   const subOnlyTracks = [
-    { id: 0, name: 'Spanish', lang: 'spa', default: true, isSupported: true, channels: '2' },
-    { id: 1, name: 'Czech', lang: 'cze', isSupported: true, channels: '2' },
-    { id: 2, name: 'English (Stereo)', lang: 'eng', isSupported: true, channels: '2' },
+    { id: 0, name: 'Spanish', lang: 'spa', default: false, isSupported: true, channels: '2' },
+    { id: 1, name: 'Czech', lang: 'cze', default: false, isSupported: true, channels: '2' },
+    { id: 2, name: 'English (Stereo)', lang: 'eng', default: true, isSupported: true, channels: '2' },
   ];
   assert.deepEqual(
     filterAudioTracksForVietnameseOnly(subOnlyTracks).map((t) => t.id),
     [2]
+  );
+
+  const nonEnglishSubOnlyTracks = [
+    { id: 0, name: '한국어', lang: 'kor', default: true, isSupported: true, channels: '2' },
+    { id: 1, name: 'English (Dub)', lang: 'eng', default: false, isSupported: true, channels: '2' },
+  ];
+  assert.deepEqual(
+    filterAudioTracksForVietnameseOnly(nonEnglishSubOnlyTracks).map((t) => t.id),
+    [0]
   );
 });
 

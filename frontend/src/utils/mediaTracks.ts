@@ -107,7 +107,10 @@ export const isVietnameseTrack = (name: string, lang?: string): boolean => {
 };
 
 export const isOriginalTrack = (name: string): boolean =>
-  /\[original\]|\(original\)/i.test(name || '');
+  /\[original\]|\(original\)|\[g[oố]c\]|\(g[oố]c\)/i.test(name || '');
+
+export const isDescriptiveTrack = (name: string): boolean =>
+  /\[descriptive\]|\(descriptive\)|audio description/i.test(name || '');
 
 export const isEnglishTrack = (name: string, lang?: string): boolean => {
   const l = (lang || '').trim().toLowerCase();
@@ -207,21 +210,29 @@ export const selectBestAudioTrack = (
       }
     }
 
-    if (isVi) {
-      score += 300;
+    if (isOriginalTrack(name)) {
+      score += 350;
       if (isStereo) score += 100;
-    } else if (isOriginalTrack(name)) {
+    } else if (!isVi && tr.default) {
+      score += 300;
+      if (isStereo) score += 80;
+    } else if (!isVi && isEn) {
+      score += 220;
+      if (isStereo) score += 60;
+    } else if (!isVi) {
       score += 180;
-      if (isStereo) score += 50;
-    } else if (isEn) {
-      score += 150;
-      if (isStereo) score += 50;
-    } else if (isStereo) {
-      score += 50;
+      if (isStereo) score += 60;
+    } else {
+      score += 100;
+      if (isStereo) score += 40;
     }
 
     if (tr.default) {
-      score += 15;
+      score += 30;
+    }
+
+    if (isDescriptiveTrack(name)) {
+      score -= 150;
     }
 
     return { id, score, isSupported, name };
@@ -344,7 +355,7 @@ export const filterAudioTracksForVietnameseOnly = <
       const bestOrigId = selectBestAudioTrack(nonVi, null);
       const bestOrig = nonVi.find((t) => t.id === bestOrigId) ?? nonVi[0];
       if (bestOrig && !viTracks.some((v) => v.id === bestOrig.id)) {
-        return [...viTracks, bestOrig];
+        return [bestOrig, ...viTracks];
       }
     }
     return viTracks;
