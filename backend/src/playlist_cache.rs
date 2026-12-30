@@ -2047,6 +2047,32 @@ fn is_original_audio_line(line: &str) -> bool {
     name_lower.contains("[original]") || name_lower.contains("(original)")
 }
 
+fn score_original_audio_line(line: &str) -> i32 {
+    let is_original = is_original_audio_line(line);
+    let is_en = is_english_media_line(line);
+    let is_stereo = is_stereo_audio_line(line);
+    let is_default = extract_m3u8_attr(line, "DEFAULT")
+        .map(|v| v.eq_ignore_ascii_case("YES"))
+        .unwrap_or(false);
+    if is_original && is_stereo {
+        600
+    } else if is_original {
+        550
+    } else if is_en && is_stereo {
+        500
+    } else if is_en {
+        400
+    } else if is_default && is_stereo {
+        300
+    } else if is_default {
+        200
+    } else if is_stereo {
+        100
+    } else {
+        10
+    }
+}
+
 fn is_english_media_line(line: &str) -> bool {
     if let Some(lang) = extract_m3u8_attr(line, "LANGUAGE") {
         let l = lang.trim().to_lowercase();
@@ -2210,39 +2236,41 @@ pub fn filter_master_playlist_vietnamese_only(master_content: &str) -> String {
 
     if has_any_vi_audio {
         let mut group_has_default: HashSet<String> = HashSet::new();
+        let mut vi_is_original_groups: HashSet<String> = HashSet::new();
         for e in &audio_entries {
             if is_vietnamese_media_line(&e.line) {
                 let is_first = group_has_default.insert(e.group_id.clone());
                 kept_audio.insert(e.line_idx, (is_first, true));
                 surviving_audio_groups.insert(e.group_id.clone());
+                if is_original_audio_line(&e.line) {
+                    vi_is_original_groups.insert(e.group_id.clone());
+                }
             }
+        }
+        // Keep 1 best original audio track per surviving group (unless Vietnamese itself is [Original])
+        let mut best_orig_by_group: HashMap<String, (usize, i32)> = HashMap::new();
+        for e in &audio_entries {
+            if is_vietnamese_media_line(&e.line)
+                || !surviving_audio_groups.contains(&e.group_id)
+                || vi_is_original_groups.contains(&e.group_id)
+            {
+                continue;
+            }
+            let score = score_original_audio_line(&e.line);
+            match best_orig_by_group.get(&e.group_id) {
+                Some((_, prev_score)) if *prev_score >= score => {}
+                _ => {
+                    best_orig_by_group.insert(e.group_id.clone(), (e.line_idx, score));
+                }
+            }
+        }
+        for (_, (line_idx, _)) in best_orig_by_group {
+            kept_audio.insert(line_idx, (false, true));
         }
     } else {
         let mut best_by_group: HashMap<String, (usize, i32)> = HashMap::new();
         for e in &audio_entries {
-            let is_original = is_original_audio_line(&e.line);
-            let is_en = is_english_media_line(&e.line);
-            let is_stereo = is_stereo_audio_line(&e.line);
-            let is_default = extract_m3u8_attr(&e.line, "DEFAULT")
-                .map(|v| v.eq_ignore_ascii_case("YES"))
-                .unwrap_or(false);
-            let score = if is_original && is_stereo {
-                600
-            } else if is_original {
-                550
-            } else if is_en && is_stereo {
-                500
-            } else if is_en {
-                400
-            } else if is_default && is_stereo {
-                300
-            } else if is_default {
-                200
-            } else if is_stereo {
-                100
-            } else {
-                10
-            };
+            let score = score_original_audio_line(&e.line);
             match best_by_group.get(&e.group_id) {
                 Some((_, prev_score)) if *prev_score >= score => {}
                 _ => {
@@ -3707,9 +3735,11 @@ v874.m3u8
 v874.m3u8
 "#;
         let filtered = filter_master_playlist_vietnamese_only(master);
-        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 2);
         assert!(filtered.contains("NAME=\"Lac-Phi - FILM4K.PL\""));
         assert!(filtered.contains("DEFAULT=YES,AUTOSELECT=YES,URI=\"s66.m3u8\""));
+        assert!(filtered.contains("NAME=\"English (Stereo)\""));
+        assert!(filtered.contains("DEFAULT=NO,AUTOSELECT=YES,URI=\"a1.m3u8\""));
         assert!(!filtered.contains("aud-ec3"));
         assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 1);
         assert!(filtered.contains("NAME=\"Vietnamese\""));
@@ -3737,13 +3767,14 @@ v.m3u8
 v.m3u8
 "#;
         let filtered = filter_master_playlist_vietnamese_only(master);
-        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 2);
-        assert!(filtered.contains("a3.m3u8"));
-        assert!(filtered.contains("a2.m3u8"));
-        assert!(!filtered.contains("a1.m3u8"));
-        assert!(!filtered.contains("a0.m3u8"));
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 4);
+        assert!(filtered.contains("DEFAULT=YES,AUTOSELECT=YES,URI=\"a3.m3u8\""));
+        assert!(filtered.contains("DEFAULT=NO,AUTOSELECT=YES,URI=\"a1.m3u8\""));
+        assert!(filtered.contains("DEFAULT=YES,AUTOSELECT=YES,URI=\"a2.m3u8\""));
+        assert!(filtered.contains("DEFAULT=NO,AUTOSELECT=YES,URI=\"a0.m3u8\""));
         assert_eq!(filtered.matches("TYPE=SUBTITLES").count(), 1);
         assert!(filtered.contains("s1.m3u8"));
+        assert!(!filtered.contains("s0.m3u8"));
         assert_eq!(filtered.matches("#EXT-X-STREAM-INF:").count(), 2);
     }
 
@@ -3799,19 +3830,36 @@ v.m3u8
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"VAV (Stereo)\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a3.m3u8\"\n\
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"3cTWeB @ 3ChangTrai.com\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a4.m3u8\"\n\
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Lac-Phi - FILM4K.PL\",LANGUAGE=\"vie\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"s66.m3u8\"\n\
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English [Original]\",LANGUAGE=\"eng\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a0.m3u8\"\n\
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Lithuanian (LT)\",LANGUAGE=\"lit\",CHANNELS=\"2\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a5.m3u8\"\n\
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Latvian\",LANGUAGE=\"lav\",CHANNELS=\"2\",DEFAULT=NO,AUTOSELECT=YES,URI=\"a6.m3u8\"\n\
 #EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,AUDIO=\"aud\"\n\
 v.m3u8\n";
         let filtered = filter_master_playlist_vietnamese_only(master);
-        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 5);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 6);
         assert!(filtered.contains("a1.m3u8"));
         assert!(filtered.contains("a2.m3u8"));
         assert!(filtered.contains("a3.m3u8"));
         assert!(filtered.contains("a4.m3u8"));
         assert!(filtered.contains("s66.m3u8"));
+        assert!(filtered.contains("a0.m3u8"));
         assert!(!filtered.contains("Lithuanian"));
         assert!(!filtered.contains("Latvian"));
+    }
+
+    #[test]
+    fn test_filter_master_vietnamese_original_does_not_keep_foreign_dub() {
+        let master = r#"#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Vietnamese [Original] (Stereo)",LANGUAGE="vie",CHANNELS="2",DEFAULT=YES,AUTOSELECT=YES,URI="a0.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English (Dub)",LANGUAGE="eng",CHANNELS="2",DEFAULT=NO,AUTOSELECT=YES,URI="a1.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,AUDIO="aud"
+v.m3u8
+"#;
+        let filtered = filter_master_playlist_vietnamese_only(master);
+        assert_eq!(filtered.matches("TYPE=AUDIO").count(), 1);
+        assert!(filtered.contains("a0.m3u8"));
+        assert!(!filtered.contains("a1.m3u8"));
     }
 
     #[test]

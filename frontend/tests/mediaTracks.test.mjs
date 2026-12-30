@@ -143,7 +143,7 @@ test('findPreferredAudioGroupLevelIndex switches from aud-ec3 to aud when Vietna
   );
 });
 
-test('filterAudioTracksForVietnameseOnly keeps only VI when dubbed, else 1 best fallback', () => {
+test('filterAudioTracksForVietnameseOnly keeps VI plus 1 original audio when dubbed', () => {
   const dubbedTracks = [
     { id: 0, name: 'English (Stereo)', lang: 'eng', isSupported: true, channels: '2' },
     { id: 1, name: 'Lac-Phi - FILM4K.PL', lang: 'vie', isSupported: true, channels: '2' },
@@ -151,7 +151,16 @@ test('filterAudioTracksForVietnameseOnly keeps only VI when dubbed, else 1 best 
   ];
   assert.deepEqual(
     filterAudioTracksForVietnameseOnly(dubbedTracks).map((t) => t.id),
-    [1]
+    [1, 0]
+  );
+
+  const vietnameseOriginalTracks = [
+    { id: 0, name: 'Vietnamese [Original] (Stereo)', lang: 'vie', isSupported: true, channels: '2' },
+    { id: 1, name: 'English (Dub)', lang: 'eng', isSupported: true, channels: '2' },
+  ];
+  assert.deepEqual(
+    filterAudioTracksForVietnameseOnly(vietnameseOriginalTracks).map((t) => t.id),
+    [0]
   );
 
   const subOnlyTracks = [
