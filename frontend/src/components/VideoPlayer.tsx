@@ -65,8 +65,19 @@ import {
   type Film4kLoaderClass,
 } from '../utils/hlsLoader';
 import { loadHlsClass } from '../utils/prefetch';
+import {
+  type RawMediaTrack,
+  isVietnameseTrack,
+  isAudioTrackBrowserSupported,
+  selectBestAudioTrack,
+  sortTracksForDisplay,
+  getTrackLanguageBadge,
+  findPreferredAudioGroupLevelIndex,
+} from '../utils/mediaTracks';
 import { getQualityDisplayInfo, sortQualitiesDescending } from '../utils/quality';
 import { parseEpisodeNumber } from '../utils/episode';
+
+export { isAudioTrackBrowserSupported, selectBestAudioTrack };
 
 type EqPreset = 'flat' | 'bass-boost' | 'vocal-clarity' | 'virtual-surround';
 type ColorPreset = 'normal' | 'cinema' | 'vivid' | 'warm' | 'night';
@@ -244,147 +255,6 @@ export interface PlayerServerOption {
   index: number;
   name: string;
 }
-
-interface RawMediaTrack {
-  id?: number;
-  name?: string;
-  lang?: string;
-  default?: boolean;
-  channels?: string | number;
-  codec?: string;
-  attrs?: {
-    CHANNELS?: string;
-    CODECS?: string;
-  };
-}
-
-const isVietnameseAudio = (name: string, lang?: string) => {
-  const n = (name || '').toLowerCase();
-  const l = (lang || '').toLowerCase();
-  return (
-    l.includes('vi') ||
-    n.includes('vi') ||
-    n.includes('viet') ||
-    n.includes('thuyết minh') ||
-    n.includes('lồng tiếng') ||
-    n.includes('thuyet minh') ||
-    n.includes('long tieng')
-  );
-};
-
-export const isAudioTrackBrowserSupported = (
-  _trackName: string,
-  channels?: string | number,
-  codec?: string
-): boolean => {
-  if (typeof window === 'undefined' || !window.MediaSource) {
-    return true;
-  }
-
-  const codecLower = (codec || '').toLowerCase();
-  const channelsStr = String(channels || '').trim();
-
-  if (
-    channelsStr === '1' ||
-    channelsStr === '2' ||
-    codecLower.startsWith('mp4a') ||
-    codecLower.includes('mp4a.40.2') ||
-    codecLower.includes('mp4a.40.5')
-  ) {
-    return true;
-  }
-
-  const isAc3Codec =
-    codecLower.includes('ac-3') ||
-    codecLower.includes('ec-3') ||
-    codecLower.includes('ac3') ||
-    codecLower.includes('eac3');
-
-  if (isAc3Codec) {
-    try {
-      const canAc3 =
-        MediaSource.isTypeSupported('audio/mp4; codecs="ac-3"') ||
-        MediaSource.isTypeSupported('audio/mp4; codecs="ec-3"');
-      if (!canAc3) return false;
-    } catch {
-      return false;
-    }
-  }
-
-  if (channelsStr === '8') {
-    try {
-      if (!MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"')) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
-
-  return true;
-};
-
-export const selectBestAudioTrack = (
-  rawTracks: RawMediaTrack[],
-  savedAudioPref?: string | null
-): number => {
-  if (!rawTracks || rawTracks.length === 0) return 0;
-
-  const scored = rawTracks.map((tr, index) => {
-    const id = typeof tr.id === 'number' ? tr.id : index;
-    const name = tr.name || tr.lang || `Audio ${index + 1}`;
-    const lang = tr.lang || '';
-    const channels = tr.attrs?.CHANNELS || tr.channels;
-    const codec = tr.codec || tr.attrs?.CODECS;
-    const isSupported = isAudioTrackBrowserSupported(name, channels, codec);
-    const isVi = isVietnameseAudio(name, lang);
-    const isStereo =
-      String(channels) === '2' ||
-      name.toLowerCase().includes('stereo') ||
-      name.toLowerCase().includes('2ch') ||
-      (!name.toLowerCase().includes('8ch') &&
-        !name.toLowerCase().includes('6ch') &&
-        !name.toLowerCase().includes('5.1') &&
-        !name.toLowerCase().includes('7.1'));
-
-    let score = 0;
-    if (isSupported) {
-      score += 1000;
-    } else {
-      score -= 5000;
-    }
-
-    if (savedAudioPref && isSupported) {
-      if (name === savedAudioPref || String(id) === savedAudioPref) {
-        score += 500;
-      }
-    }
-
-    if (isVi) {
-      score += 200;
-      if (isStereo) score += 100;
-    } else if (isStereo) {
-      score += 50;
-    }
-
-    return { id, score, isSupported, name };
-  });
-
-  scored.sort((a, b) => b.score - a.score);
-  return scored[0]?.id ?? 0;
-};
-
-const isVietnameseSubtitle = (name: string, lang?: string) => {
-  const n = (name || '').toLowerCase();
-  const l = (lang || '').toLowerCase();
-  return (
-    l.includes('vi') ||
-    n.includes('vi') ||
-    n.includes('viet') ||
-    n.includes('tiếng việt') ||
-    n.includes('tieng viet')
-  );
-};
 
 function findQualityLevelByHeight(
   levels: { height?: number; bitrate?: number }[],
@@ -2439,6 +2309,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             } else {
               hls.currentLevel = -1;
               setCurrentLevel(-1);
+              const allAudios = (
+                (hls as Hls & { allAudioTracks?: RawMediaTrack[] }).allAudioTracks || []
+              ) as RawMediaTrack[];
+              const activeAudios = (
+                hls.audioTracks && hls.audioTracks.length > 0 ? hls.audioTracks : []
+              ) as RawMediaTrack[];
+              const preferredGroupLevel = findPreferredAudioGroupLevelIndex(
+                hls.levels as Array<{
+                  audioGroupId?: string;
+                  audioCodec?: string;
+                  height?: number;
+                }>,
+                allAudios,
+                activeAudios
+              );
+              if (preferredGroupLevel >= 0) {
+                hls.nextLevel = preferredGroupLevel;
+              }
             }
           } else {
             setHlsLevels([]);
@@ -2463,7 +2351,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               isSupported,
             };
           });
-          setAudioTracks(parsedAudios);
+          setAudioTracks(sortTracksForDisplay(parsedAudios));
 
           if (parsedAudios.length > 0) {
             const savedAudio = localStorage.getItem('bofilm_player_audio');
@@ -2484,7 +2372,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             lang: tr.lang,
             default: tr.default,
           }));
-          setHlsSubtitleTracks(parsedSubs);
+          setHlsSubtitleTracks(sortTracksForDisplay(parsedSubs));
 
           if (parsedSubs.length > 0) {
             const savedSub = localStorage.getItem('bofilm_player_subtitle');
@@ -2497,13 +2385,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               );
               const subId = match
                 ? match.id
-                : parsedSubs.find((s) => isVietnameseSubtitle(s.name, s.lang))?.id ??
+                : parsedSubs.find((s) => isVietnameseTrack(s.name, s.lang))?.id ??
                   parsedSubs[0].id;
               hls.subtitleTrack = subId;
               setCurrentSubtitleTrack(subId);
             } else {
               const viSub = parsedSubs.find((s) =>
-                isVietnameseSubtitle(s.name, s.lang)
+                isVietnameseTrack(s.name, s.lang)
               );
               const subId = viSub ? viSub.id : parsedSubs[0].id;
               hls.subtitleTrack = subId;
@@ -2547,7 +2435,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 isSupported,
               };
             });
-            setAudioTracks(parsedAudios);
+            setAudioTracks(sortTracksForDisplay(parsedAudios));
 
             const currentTrackObj = tracks[hls.audioTrack];
             const isCurrentSupported = currentTrackObj
@@ -2587,7 +2475,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 default: tr.default,
               })
             );
-            setHlsSubtitleTracks(parsedSubs);
+            setHlsSubtitleTracks(sortTracksForDisplay(parsedSubs));
           }
         });
 
@@ -4439,7 +4327,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                             {(
                               [
                                 { id: 'quality', label: 'Chất lượng' },
-                                { id: 'sub_audio', label: 'Phụ đề' },
+                                { id: 'sub_audio', label: 'Âm / Sub' },
                                 { id: 'speed', label: 'Tốc độ' },
                                 { id: 'fx', label: 'Nâng cao' },
                               ] as { id: SettingsTab; label: string }[]
@@ -4591,26 +4479,56 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                                 <div className="pb-2 border-b border-white/10">
                                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9ab395] mb-1.5">
                                     <Headphones className="w-3.5 h-3.5 text-lime-400" />
-                                    <span>Âm thanh &amp; Lồng tiếng</span>
+                                    <span>
+                                      Âm thanh &amp; Lồng tiếng ({audioTracks.length})
+                                    </span>
                                   </div>
-                                  <div className="flex flex-col gap-1">
-                                    {audioTracks.map((tr) => (
-                                      <button
-                                        key={tr.id}
-                                        type="button"
-                                        onClick={() => handleAudioSelect(tr.id)}
-                                        className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                                          currentAudioTrack === tr.id
-                                            ? 'bg-lime-500 text-black font-extrabold'
-                                            : 'text-[#cbe1c8] hover:bg-white/10 hover:text-white'
-                                        }`}
-                                      >
-                                        <span className="truncate">{tr.name}</span>
-                                        {currentAudioTrack === tr.id && (
-                                          <Check className="w-3.5 h-3.5 stroke-[3] flex-shrink-0" />
-                                        )}
-                                      </button>
-                                    ))}
+                                  <div className="flex flex-col gap-1 max-h-48 overflow-y-auto pr-1">
+                                    {audioTracks.map((tr) => {
+                                      const isActive = currentAudioTrack === tr.id;
+                                      const badge = getTrackLanguageBadge(tr.name, tr.lang);
+                                      return (
+                                        <button
+                                          key={tr.id}
+                                          type="button"
+                                          onClick={() => handleAudioSelect(tr.id)}
+                                          className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-bold text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                                            isActive
+                                              ? 'bg-lime-500 text-black font-extrabold'
+                                              : 'text-[#cbe1c8] hover:bg-white/10 hover:text-white'
+                                          }`}
+                                        >
+                                          <span className="flex items-center gap-1.5 min-w-0">
+                                            <span className="truncate">{tr.name}</span>
+                                            {badge && (
+                                              <span
+                                                className={`shrink-0 text-[10px] px-1.5 py-px rounded font-extrabold ${
+                                                  isActive
+                                                    ? 'bg-black/20 text-black'
+                                                    : 'bg-lime-500/20 text-lime-300'
+                                                }`}
+                                              >
+                                                {badge}
+                                              </span>
+                                            )}
+                                            {tr.isSupported === false && (
+                                              <span
+                                                className={`shrink-0 text-[10px] px-1.5 py-px rounded font-semibold ${
+                                                  isActive
+                                                    ? 'bg-black/20 text-black/80'
+                                                    : 'bg-white/10 text-[#9ab395]'
+                                                }`}
+                                              >
+                                                Không hỗ trợ
+                                              </span>
+                                            )}
+                                          </span>
+                                          {isActive && (
+                                            <Check className="w-3.5 h-3.5 stroke-[3] flex-shrink-0" />
+                                          )}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
@@ -4622,7 +4540,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                                 </div>
                                 <div className="flex flex-col gap-1">
                                   {hlsSubtitleTracks.length > 0 && (
-                                    <div className="space-y-1 mb-1.5">
+                                    <div className="space-y-1 mb-1.5 max-h-44 overflow-y-auto pr-1">
                                       <button
                                         type="button"
                                         onClick={() => handleSubtitleSelect(-1)}
