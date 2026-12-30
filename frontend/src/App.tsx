@@ -19,29 +19,30 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { getHome, getMovies } from './api';
 import { prefetchWatchBundle } from './utils/prefetch';
+import { lazyWithRetry } from './utils/chunkRecovery';
 import { HomeResponse, MovieItem, Paginate, FilterOptions } from './types';
 import { CATEGORIES, GENRES, COUNTRIES } from './constants';
 
-// Code-splitting (PERF-01): Lazy load non-home route & secondary view components to keep initial index bundle small
-const MovieDetailPage = React.lazy(() =>
+// Code-splitting (PERF-01): Lazy load non-home route & secondary view components with automatic stale-chunk recovery
+const MovieDetailPage = lazyWithRetry(() =>
   import('./components/MovieDetailPage').then((m) => ({ default: m.MovieDetailPage }))
 );
-const WatchPage = React.lazy(() =>
+const WatchPage = lazyWithRetry(() =>
   import('./components/WatchPage').then((m) => ({ default: m.WatchPage }))
 );
-const AdminDashboard = React.lazy(() =>
+const AdminDashboard = lazyWithRetry(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
-const CatalogView = React.lazy(() =>
+const CatalogView = lazyWithRetry(() =>
   import('./components/CatalogView').then((m) => ({ default: m.CatalogView }))
 );
-const MyListPage = React.lazy(() =>
+const MyListPage = lazyWithRetry(() =>
   import('./components/MyListPage').then((m) => ({ default: m.MyListPage }))
 );
-const HistoryPage = React.lazy(() =>
+const HistoryPage = lazyWithRetry(() =>
   import('./components/HistoryPage').then((m) => ({ default: m.HistoryPage }))
 );
-const MovieTableView = React.lazy(() =>
+const MovieTableView = lazyWithRetry(() =>
   import('./components/MovieTableView').then((m) => ({ default: m.MovieTableView }))
 );
 

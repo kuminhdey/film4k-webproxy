@@ -2,7 +2,16 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { recoverFromStaleChunk } from './utils/chunkRecovery';
 import './index.css';
+
+// Auto-recover when Vite fails to preload a hashed chunk after a new deploy
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    recoverFromStaleChunk();
+  });
+}
 
 // Reset one-shot stale-chunk cache-heal latch after clean JS boot (`FE-05`)
 try {

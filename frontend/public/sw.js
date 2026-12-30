@@ -1,6 +1,5 @@
-const CACHE_NAME = 'bofilm-shell-v6';
+const CACHE_NAME = 'bofilm-shell-v7';
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
   '/logo.png',
   '/logo-64.png',
@@ -85,16 +84,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network first for HTML navigation to ensure SPA always gets the latest bundle hashes
+  // Network only with no-store for HTML navigation so SPA always receives current hashed entrypoints
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request, { cache: 'no-cache' }).catch(async () => {
-        return (
-          (await caches.match('/')) ||
-          (await caches.match('/index.html')) ||
-          Response.error()
-        );
-      })
+      fetch(event.request, { cache: 'no-store' }).catch(() => Response.error())
     );
     return;
   }
